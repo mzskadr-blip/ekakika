@@ -1013,13 +1013,13 @@ function render(){
       if(vt.sim) simC[vt.sim] = (simC[vt.sim]||0) + 1;
       if(vt.fun) funC[vt.fun] = (funC[vt.fun]||0) + 1;
     });
-    const topOf = c => { let best = -1, id = ""; Object.keys(c).forEach(k => { if(c[k] > best){ best = c[k]; id = k; } }); return id; };
-    const simTop = topOf(simC), funTop = topOf(funC);
+    const topsOf = c => { let best = -1; Object.keys(c).forEach(k => { if(c[k] > best) best = c[k]; }); return Object.keys(c).filter(k => c[k] === best && best > 0); };
+    const simTops = topsOf(simC), funTops = topsOf(funC);
     const nm = id => (((S.players||{})[id]||{}).name || "？");
     let h = "";
-    if(simTop) h += '<p class="center" style="font-size:19px"><span class="crown">👑</span> 最も似てる賞：<strong>' + esc(nm(simTop)) + "</strong>（" + simC[simTop] + "票）</p>";
-    if(funTop) h += '<p class="center" style="font-size:19px"><span class="crown">👑</span> 最も面白い賞：<strong>' + esc(nm(funTop)) + "</strong>（" + funC[funTop] + "票）</p>";
-    if(!simTop && !funTop) h += '<p class="center">投票がありませんでした。</p>';
+    if(simTops.length) h += '<p class="center" style="font-size:19px"><span class="crown">👑</span> 最も似てる賞：<strong>' + simTops.map(nm).map(esc).join("・") + "</strong>（" + simC[simTops[0]] + "票）</p>";
+    if(funTops.length) h += '<p class="center" style="font-size:19px"><span class="crown">👑</span> 最も面白い賞：<strong>' + funTops.map(nm).map(esc).join("・") + "</strong>（" + funC[funTops[0]] + "票）</p>";
+    if(!simTops.length && !funTops.length) h += '<p class="center">投票がありませんでした。</p>';
     h += "<h3>得票数</h3><ul class='plist'>" + playerList().map(p =>
       "<li>" + esc(p.name) + "：似てる " + (simC[p.id]||0) + "票 ／ 面白い " + (funC[p.id]||0) + "票</li>").join("") + "</ul>";
     $("awardBody").innerHTML = h;
