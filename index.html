@@ -685,9 +685,10 @@ $("btnStart").addEventListener("click", () => {
   myStrokes = []; uploadedFor = ""; scoredRound = -1; guessRenderedRound = -2;
   updPath("meta", {
     mode: selMode, topicSeed: seed, usedSeeds: usedSeeds, phase: selMode === "A" ? "draw" : "bdraw",
-    phraseIdx: 0, phraseStart: Date.now(), playing: true,
+    phraseIdx: 0, phraseStart: Date.now(), playing: true, finishAt: null, replay: null,
     round: 0, order: players.map(p=>p.id), winnerGuessId: null
   });
+  seenReplayId = 0;
   clearMainCanvas();
 });
 
@@ -708,12 +709,13 @@ $("btnPrev").addEventListener("click", () => { if(isHost()) hostSetPhrase((S.met
 function hostAdvance(){
   const m = S.meta;
   if((m.phraseIdx||0) < 5) hostSetPhrase((m.phraseIdx||0) + 1, true);
+  else if(!m.finishAt) updPath("meta", { finishAt: Date.now(), playing:false });
   else endDrawPhase();
 }
 function endDrawPhase(){
   uploadMyDrawing();
-  if(S.meta.mode === "A") updPath("meta", { phase:"reveal", playing:false });
-  else updPath("meta", { phase:"breveal", playing:false });
+  if(S.meta.mode === "A") updPath("meta", { phase:"reveal", playing:false, finishAt:null });
+  else updPath("meta", { phase:"breveal", playing:false, finishAt:null });
 }
 
 /* ホストの自動進行＋Bモードのスコア処理（500ms間隔） */
@@ -723,6 +725,7 @@ setInterval(() => {
   if((m.phase === "draw" || m.phase === "bdraw") && m.playing){
     if(Date.now() - (m.phraseStart||0) >= PHRASE_MS) hostAdvance();
   }
+  if((m.phase === "draw" || m.phase === "bdraw") && m.finishAt && Date.now() - (m.finishAt||0) >= 5000) endDrawPhase();
   if(m.phase === "bdraw") processCorrectGuess();
 }, 500);
 
@@ -892,10 +895,24 @@ function drawStrokesStatic(canvasEl, strokes){
 
 /* ========= リプレイ ========= */
 let RP = null; // {raf, playing, offset, startWall, dur, strokes, topic, els, pid}
+let seenReplayId = 0;
 function closeReplay(){
-  if(RP){ cancelAnimationFrame(RP.raf); if(RP.root && RP.root.parentNode) RP.root.parentNode.removeChild(RP.root); RP = null; }
+  if(RP){ cancelAnimationFrame(RP.raf); if(RP.syncTimer) clearInterval(RP.syncTimer); if(RP.root && RP.root.parentNode) RP.root.parentNode.removeChild(RP.root); RP = null; }
 }
-function openReplay(mount){
+function rpSyncPos(){
+  const r = (S.meta||{}).replay;
+  if(!RP || !r) return RP ? RP.offset : 0;
+  if(r.playing) return Math.min(RP.dur, (r.offset||0) + Math.max(0, Date.now() - (r.t0||Date.now())));
+  return Math.min(RP.dur, r.offset||0);
+}
+function rpSyncFrame(){
+  if(!RP || !RP.sync) return;
+  const r = (S.meta||{}).replay;
+  const pos = rpSyncPos();
+  rpDraw(pos);
+  RP.playBtn.textContent = (r && r.playing && pos < RP.dur) ? "⏸ 一時停止" : "▶ 再生";
+}
+function openReplay(mount, sync){
   closeReplay();
   const tpl = $("replayTpl").content.cloneNode(true);
   mount.appendChild(tpl);
@@ -932,12 +949,20 @@ function openReplay(mount){
       addCell(p.name + (p.id === myId ? "（あなた）" : ""), strokes);
     });
   }
-  RP = { root, cells, topic, dur, offset:0, startWall:0, playing:false,
+  RP = { root, cells, topic, dur, offset:0, startWall:0, playing:false, sync: !!sync,
          mctx,
          lyricEl: root.querySelector(".rpLyric"), seekEl: root.querySelector(".rpSeek"),
          playBtn: root.querySelector(".rpPlay") };
   RP.playBtn.addEventListener("click", () => {
     if(!RP) return;
+    if(RP.sync){
+      if(!isHost()) return;
+      const r = (S.meta||{}).replay || {};
+      const pos = rpSyncPos();
+      if(r.playing) updPath("meta/replay", { playing:false, offset: pos });
+      else updPath("meta/replay", { playing:true, offset: pos >= RP.dur ? 0 : pos, t0: Date.now() + 250 });
+      return;
+    }
     if(RP.playing){ RP.offset = rpElapsed(); RP.playing = false; RP.playBtn.textContent = "▶ 再生"; }
     else {
       if(rpElapsed() >= RP.dur) RP.offset = 0;
@@ -947,11 +972,23 @@ function openReplay(mount){
   root.querySelector(".rpClose").addEventListener("click", closeReplay);
   RP.seekEl.addEventListener("input", () => {
     if(!RP) return;
+    if(RP.sync){
+      if(!isHost()) return;
+      const r = (S.meta||{}).replay || {};
+      updPath("meta/replay", { offset: RP.seekEl.value / 1000 * RP.dur, t0: Date.now() + 250, playing: !!r.playing });
+      return;
+    }
     RP.offset = RP.seekEl.value / 1000 * RP.dur;
     RP.startWall = Date.now();
     rpDraw(RP.offset);
   });
-  rpDraw(0);
+  if(RP.sync){
+    if(!isHost()){ RP.playBtn.disabled = true; RP.seekEl.disabled = true; RP.playBtn.textContent = "▶ ホストの再生に同期中"; }
+    RP.syncTimer = setInterval(rpSyncFrame, 100);
+    rpSyncFrame();
+  } else {
+    rpDraw(0);
+  }
 }
 function rpElapsed(){
   if(!RP) return 0;
@@ -994,25 +1031,49 @@ function rpDraw(el){
 }
 
 /* ========= 画面遷移ボタン ========= */
+function startReplayFromButton(mount){
+  const ph = (S.meta||{}).phase;
+  if(isHost() && (ph === "reveal" || ph === "breveal" || ph === "gallery")){
+    const id = Date.now();
+    seenReplayId = id;
+    updPath("meta", { replay: { id:id, t0: Date.now() + 700, offset:0, playing:true } });
+    openReplay(mount, true);
+    return;
+  }
+  const r = (S.meta||{}).replay;
+  if(r && r.id){ seenReplayId = r.id; openReplay(mount, true); }
+  else openReplay(mount, false);
+}
 $("btnReplay1").addEventListener("click", () => {
-  openReplay($("replayMount1"));
+  startReplayFromButton($("replayMount1"));
 });
 $("btnReplay2").addEventListener("click", () => {
-  openReplay($("replayMount2"));
+  startReplayFromButton($("replayMount2"));
 });
+/* ホストのリプレイ開始を全員に自動で開く */
+setInterval(() => {
+  if(!roomCode || !S.meta) return;
+  const ph = S.meta.phase;
+  if(ph !== "reveal" && ph !== "breveal" && ph !== "gallery") return;
+  const r = S.meta.replay;
+  if(!r || !r.id || r.id === seenReplayId) return;
+  seenReplayId = r.id;
+  if(RP && RP.sync) return;
+  openReplay(ph === "gallery" ? $("replayMount2") : $("replayMount1"), true);
+}, 500);
 $("btnToNext").addEventListener("click", () => {
   if(!isHost()) return;
   closeReplay();
-  if(S.meta.mode === "A"){ updPath("meta", { phase:"gallery" }); return; }
+  if(S.meta.mode === "A"){ updPath("meta", { phase:"gallery", replay:null }); return; }
   const order = S.meta.order || [];
   if((S.meta.round||0) + 1 < order.length){
     myStrokes = []; uploadedFor = "";
-    updPath("meta", { phase:"bdraw", round:(S.meta.round||0)+1, phraseIdx:0, phraseStart:Date.now(), playing:true, winnerGuessId:null, winnerName:"" });
+    updPath("meta", { phase:"bdraw", round:(S.meta.round||0)+1, phraseIdx:0, phraseStart:Date.now(), playing:true, finishAt:null, replay:null, winnerGuessId:null, winnerName:"" });
   } else {
-    updPath("meta", { phase:"bfinal", playing:false });
+    updPath("meta", { phase:"bfinal", playing:false, replay:null });
   }
 });
-$("btnToVote").addEventListener("click", () => { if(isHost()){ closeReplay(); updPath("meta", { phase:"vote" }); } });
+$("btnToVote").addEventListener("click", () => { if(isHost()){ closeReplay(); updPath("meta", { phase:"vote", replay:null }); } });
 $("btnVote").addEventListener("click", () => {
   const sim = document.querySelector('input[name="voteSim"]:checked');
   const fun = document.querySelector('input[name="voteFun"]:checked');
@@ -1026,7 +1087,8 @@ function backToLobby(){
   closeReplay();
   setPath("drawings", {}); setPath("votes", {}); setPath("guesses", {});
   myStrokes = []; uploadedFor = ""; scoredRound = -1;
-  updPath("meta", { phase:"lobby", playing:false, round:0, winnerGuessId:null });
+  updPath("meta", { phase:"lobby", playing:false, round:0, winnerGuessId:null, finishAt:null, replay:null });
+  seenReplayId = 0;
 }
 $("btnBackLobby1").addEventListener("click", () => { if(isHost()) backToLobby(); });
 $("btnBackLobby2").addEventListener("click", () => { if(isHost()) backToLobby(); });
@@ -1038,11 +1100,12 @@ function paintGameDynamic(){
   if(m.phase !== "draw" && m.phase !== "bdraw") return;
   const topic = curTopic();
   const idx = m.phraseIdx || 0;
-  const within = m.playing ? Math.min(PHRASE_MS, Date.now() - (m.phraseStart||Date.now())) : (m.pausedElapsed||0);
+  const within = m.finishAt ? PHRASE_MS : (m.playing ? Math.min(PHRASE_MS, Date.now() - (m.phraseStart||Date.now())) : (m.pausedElapsed||0));
   $("gProgress").style.width = Math.min(100, (idx*PHRASE_MS + within) / TOTAL_MS * 100) + "%";
   $("gPhraseBadge").textContent = "フレーズ " + (idx+1) + "/6";
   const iAmDrawer = m.phase === "draw" || drawerId() === myId;
-  if(iAmDrawer) $("gLyric").textContent = "♪ " + topic.phrases[idx];
+  if(m.finishAt) $("gLyric").textContent = "🎉 完成！";
+  else if(iAmDrawer) $("gLyric").textContent = "♪ " + topic.phrases[idx];
   else $("gLyric").textContent = "🎨 " + (((S.players||{})[drawerId()]||{}).name || "描く人") + " が描いています…";
   $("btnPause").textContent = m.playing ? "⏸ 一時停止" : "▶ 再開";
   // 当てる側のライブキャンバス
