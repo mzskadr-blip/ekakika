@@ -44,6 +44,8 @@ canvas.thumb{max-width:100%;border-width:2px}
 .gitem .nm{font-weight:bold;margin-top:4px;font-size:14px}
 .voteopt{display:block;background:#fffafd;border:2px solid #f0d7e6;border-radius:12px;padding:9px;margin:6px 0;cursor:pointer;font-size:15px}
 .voteopt input{margin-right:8px}
+.voteopt canvas{margin-top:6px;max-width:200px}
+.rpGrid figure{margin:0;text-align:center}
 .side2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:560px){.side2{grid-template-columns:1fr 1fr;gap:6px}}
 .side2 figure{margin:0;text-align:center}
@@ -159,7 +161,7 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
     <figure><canvas id="myCanvas" class="cv thumb" width="400" height="400"></canvas><figcaption id="myCap">自分の絵</figcaption></figure>
   </div>
   <div class="center" style="margin-top:10px">
-    <button id="btnReplay1" class="sub">▶ リプレイで見比べる</button>
+    <button id="btnReplay1" class="sub">▶ 全員リプレイで見比べる</button>
   </div>
   <div id="replayMount1"></div>
   <div class="center" style="margin-top:12px">
@@ -171,9 +173,12 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
 <!-- ギャラリー（モードA） -->
 <div id="viewGallery" class="card hidden">
   <h2>みんなの絵ギャラリー</h2>
-  <p class="small">絵をタップすると、その人のリプレイが見られます。</p>
+  <p class="small">全員の絵が並びます。「全員リプレイ」で、お手本と全員の絵が同時に描かれていく様子を見られます。</p>
   <div class="answer" style="font-size:22px"><span id="galEmoji"></span> 答え：<span id="galAnswer"></span></div>
   <div class="grid" id="galGrid" style="margin-top:10px"></div>
+  <div class="center" style="margin-top:10px">
+    <button id="btnReplay2" class="sub">▶ 全員リプレイ</button>
+  </div>
   <div id="replayMount2"></div>
   <div class="center" style="margin-top:12px">
     <button id="btnToVote" class="hidden">🗳 投票へ進む</button>
@@ -223,11 +228,8 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
 <!-- リプレイ部品（テンプレート） -->
 <template id="replayTpl">
   <div class="card" style="background:#fffafd;margin-top:12px">
-    <h3 style="margin-top:0">🎬 リプレイ：<span class="rpName"></span></h3>
-    <div class="side2">
-      <figure><canvas class="cv thumb rpPlayer" width="400" height="400"></canvas><figcaption>プレイヤーの絵</figcaption></figure>
-      <figure><canvas class="cv thumb rpModel" width="400" height="400"></canvas><figcaption>お手本</figcaption></figure>
-    </div>
+    <h3 style="margin-top:0">🎬 全員リプレイ</h3>
+    <div class="grid rpGrid"></div>
     <div class="lyric rpLyric" style="min-height:52px;font-size:18px;margin-top:8px"></div>
     <input type="range" class="rpSeek" min="0" max="1000" value="0" style="margin-top:8px">
     <div class="center">
@@ -760,20 +762,45 @@ let RP = null; // {raf, playing, offset, startWall, dur, strokes, topic, els, pi
 function closeReplay(){
   if(RP){ cancelAnimationFrame(RP.raf); if(RP.root && RP.root.parentNode) RP.root.parentNode.removeChild(RP.root); RP = null; }
 }
-function openReplay(pid, mount){
+function openReplay(mount){
   closeReplay();
   const tpl = $("replayTpl").content.cloneNode(true);
   mount.appendChild(tpl);
   const root = mount.lastElementChild;
   const topic = curTopic();
-  const strokes = (S.meta.mode === "B" || pid !== myId) ? drawingOf(pid) : (drawingOf(pid).length ? drawingOf(pid) : myStrokes);
-  const pl = (S.players||{})[pid];
-  root.querySelector(".rpName").textContent = pl ? pl.name : "";
+  const grid = root.querySelector(".rpGrid");
+  const cells = [];
   let dur = TOTAL_MS;
-  strokes.forEach(st => { dur = Math.max(dur, (st.te||st.t||0) + 500); });
-  RP = { root, strokes, topic, dur, offset:0, startWall:0, playing:false,
-         pctx: root.querySelector(".rpPlayer").getContext("2d"),
-         mctx: root.querySelector(".rpModel").getContext("2d"),
+  const addCell = (label, strokes) => {
+    const fig = document.createElement("figure");
+    const cvEl = document.createElement("canvas");
+    cvEl.className = "cv thumb"; cvEl.width = 400; cvEl.height = 400;
+    const cap = document.createElement("figcaption");
+    cap.textContent = label;
+    fig.appendChild(cvEl); fig.appendChild(cap); grid.appendChild(fig);
+    (strokes||[]).forEach(st => { dur = Math.max(dur, (st.te||st.t||0) + 500); });
+    cells.push({ ctx: cvEl.getContext("2d"), strokes: strokes || [] });
+  };
+  // お手本セル（先頭・大きめ表示のため最初に置く）
+  const mfig = document.createElement("figure");
+  const mcv = document.createElement("canvas");
+  mcv.className = "cv thumb"; mcv.width = 400; mcv.height = 400;
+  const mcap = document.createElement("figcaption"); mcap.textContent = "お手本";
+  mfig.appendChild(mcv); mfig.appendChild(mcap); grid.appendChild(mfig);
+  const mctx = mcv.getContext("2d");
+  if(S.meta.mode === "B"){
+    const dId = drawerId();
+    const pl = (S.players||{})[dId];
+    const strokes = dId === myId && !drawingOf(dId).length ? myStrokes : drawingOf(dId);
+    addCell((pl ? pl.name : "描く人") + " の絵", strokes);
+  } else {
+    playerList().forEach(p => {
+      const strokes = p.id === myId && !drawingOf(p.id).length ? myStrokes : drawingOf(p.id);
+      addCell(p.name + (p.id === myId ? "（あなた）" : ""), strokes);
+    });
+  }
+  RP = { root, cells, topic, dur, offset:0, startWall:0, playing:false,
+         mctx,
          lyricEl: root.querySelector(".rpLyric"), seekEl: root.querySelector(".rpSeek"),
          playBtn: root.querySelector(".rpPlay") };
   RP.playBtn.addEventListener("click", () => {
@@ -807,13 +834,15 @@ function rpTick(){
 function rpDraw(el){
   if(!RP) return;
   const D = RP.dur;
-  // プレイヤー
-  const pc = RP.pctx;
-  pc.save(); pc.globalCompositeOperation="source-over"; pc.fillStyle="#fff"; pc.fillRect(0,0,400,400); pc.restore();
-  RP.strokes.forEach(st => {
-    const span = Math.max(60, (st.te||st.t||0) - (st.t||0));
-    const prog = (el - (st.t||0)) / span;
-    if(prog > 0) drawStroke(pc, st, Math.min(1, prog));
+  // 全プレイヤーを同時再生
+  RP.cells.forEach(cell => {
+    const pc = cell.ctx;
+    pc.save(); pc.globalCompositeOperation="source-over"; pc.fillStyle="#fff"; pc.fillRect(0,0,400,400); pc.restore();
+    cell.strokes.forEach(st => {
+      const span = Math.max(60, (st.te||st.t||0) - (st.t||0));
+      const prog = (el - (st.t||0)) / span;
+      if(prog > 0) drawStroke(pc, st, Math.min(1, prog));
+    });
   });
   // お手本（フレーズ区間ごとに順に）
   const mc = RP.mctx;
@@ -833,8 +862,10 @@ function rpDraw(el){
 
 /* ========= 画面遷移ボタン ========= */
 $("btnReplay1").addEventListener("click", () => {
-  const pid = S.meta.mode === "B" ? drawerId() : myId;
-  openReplay(pid, $("replayMount1"));
+  openReplay($("replayMount1"));
+});
+$("btnReplay2").addEventListener("click", () => {
+  openReplay($("replayMount2"));
 });
 $("btnToNext").addEventListener("click", () => {
   if(!isHost()) return;
@@ -981,7 +1012,6 @@ function render(){
         div.appendChild(c);
         const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = p.name;
         div.appendChild(nm);
-        div.addEventListener("click", () => openReplay(p.id, $("replayMount2")));
         grid.appendChild(div);
         drawStrokesStatic(c, p.id === myId && !drawingOf(p.id).length ? myStrokes : drawingOf(p.id));
       });
@@ -995,10 +1025,14 @@ function render(){
     if(changed){
       const others = playerList().filter(p => p.id !== myId);
       const build = (name) => others.length
-        ? others.map(p => '<label class="voteopt"><input type="radio" name="' + name + '" value="' + p.id + '">' + esc(p.name) + "</label>").join("")
+        ? others.map(p => '<label class="voteopt"><input type="radio" name="' + name + '" value="' + p.id + '">' + esc(p.name) + '<canvas class="cv thumb voteCv" width="400" height="400" data-pid="' + p.id + '"></canvas></label>').join("")
         : '<p class="small">投票できる相手がいません</p>';
       $("voteSim").innerHTML = build("voteSim");
       $("voteFun").innerHTML = build("voteFun");
+      document.querySelectorAll(".voteCv").forEach(cvEl => {
+        const pid = cvEl.getAttribute("data-pid");
+        drawStrokesStatic(cvEl, drawingOf(pid));
+      });
       $("voteMsg").textContent = "";
     }
     $("btnToAward").classList.toggle("hidden", !isHost());
