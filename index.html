@@ -1207,6 +1207,7 @@ function render(){
     const drawKey = phase + ":" + (m.round||0) + ":" + (m.topicSeed||0);
     if(drawKey !== lastDrawKey){
       lastDrawKey = drawKey;
+      $("guessMsg").textContent = "";
       myStrokes = []; lastDrawerJson = "";
       redrawMine();
       if(phase === "bdraw" && drawerId() === myId) uploadMyDrawing(true);
@@ -1235,6 +1236,7 @@ function render(){
 
   /* 回答タイム（モードB） */
   if(phase === "banswer"){
+    if(changed) $("answerMsg").textContent = "";
     const topic = curTopic();
     const dId = drawerId();
     $("aDrawerName").textContent = (((S.players||{})[dId]||{}).name || "描く人");
