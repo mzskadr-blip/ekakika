@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>みんなで絵描き歌</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;background:linear-gradient(180deg,#fdf3f8 0%,#eef7ff 60%,#f3fbf0 100%);color:#4a3f4d;min-height:100vh}
+header{text-align:center;padding:14px 8px 4px}
+header h1{margin:0;font-size:30px;color:#e5639a;letter-spacing:2px}
+header p{margin:2px 0 0;font-size:13px;color:#8a7f96}
+.wrap{max-width:760px;margin:0 auto;padding:10px 12px 40px}
+.card{background:#fff;border-radius:18px;box-shadow:0 4px 14px rgba(180,140,190,.18);padding:16px;margin:12px 0}
+h2{margin:0 0 10px;font-size:19px;color:#5b8dd9}
+h3{margin:12px 0 6px;font-size:16px;color:#e5639a}
+input[type=text]{width:100%;padding:11px;border:2px solid #f3c6dd;border-radius:12px;font-size:16px;background:#fffafd}
+button{font-family:inherit;border:none;border-radius:999px;padding:11px 20px;font-size:16px;font-weight:bold;cursor:pointer;background:#f78fb8;color:#fff;box-shadow:0 3px 0 #d96a97;margin:4px}
+button:active{transform:translateY(2px);box-shadow:none}
+button.sub{background:#a8c8ec;box-shadow:0 3px 0 #7ba3d4}
+button.ghost{background:#fff;color:#e5639a;border:2px solid #f3c6dd;box-shadow:none}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+.roomcode{font-size:40px;letter-spacing:8px;text-align:center;color:#e5639a;font-weight:bold}
+.badge{display:inline-block;background:#fff3c9;border-radius:999px;padding:3px 12px;font-size:12px;color:#9a7b1e;margin:2px}
+.badge.blue{background:#e3f0ff;color:#3d6ea8}
+.notice{background:#fff8e1;border:2px dashed #e8c86a;border-radius:12px;padding:10px;font-size:13px}
+.plist{list-style:none;margin:0;padding:0}
+.plist li{padding:8px 10px;border-bottom:1px dashed #f0d7e6;font-size:16px}
+.plist li:last-child{border-bottom:none}
+canvas.cv{background:#fff;border:3px solid #f3c6dd;border-radius:14px;width:100%;max-width:440px;display:block;margin:0 auto;touch-action:none}
+canvas.thumb{max-width:100%;border-width:2px}
+.lyric{font-size:clamp(19px,5.4vw,27px);font-weight:bold;text-align:center;background:#fffafd;border:2px solid #f3c6dd;border-radius:14px;padding:14px 8px;min-height:64px;display:flex;align-items:center;justify-content:center}
+.pbar{height:14px;background:#eee3f2;border-radius:999px;overflow:hidden;margin:8px 0}
+.pbar>div{height:100%;background:linear-gradient(90deg,#f78fb8,#a8c8ec);width:0%;transition:width .3s}
+.tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+.tools button{padding:8px 13px;font-size:14px}
+.tools button.on{background:#5b8dd9;box-shadow:0 3px 0 #3d6ea8}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.gitem{background:#fffafd;border:2px solid #f0d7e6;border-radius:14px;padding:8px;text-align:center;cursor:pointer}
+.gitem .nm{font-weight:bold;margin-top:4px;font-size:14px}
+.voteopt{display:block;background:#fffafd;border:2px solid #f0d7e6;border-radius:12px;padding:9px;margin:6px 0;cursor:pointer;font-size:15px}
+.voteopt input{margin-right:8px}
+.side2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.side2{grid-template-columns:1fr 1fr;gap:6px}}
+.side2 figure{margin:0;text-align:center}
+figcaption{font-size:13px;color:#8a7f96;margin-top:4px}
+.answer{font-size:30px;text-align:center;font-weight:bold;color:#e5639a}
+.answer .em{font-size:46px;display:block}
+.hidden{display:none!important}
+.center{text-align:center}
+.small{font-size:13px;color:#8a7f96}
+.guess li{font-size:15px}
+.guess .ok{color:#3d9e50;font-weight:bold}
+.crown{font-size:22px}
+input[type=range]{width:100%}
+footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
+</style>
+</head>
+<body>
+<header>
+<h1>🎨 みんなで絵描き歌 🎵</h1>
+<p>きいて！かいて！みんなで あてっこ！</p>
+</header>
+<div class="wrap">
+
+<!-- ホーム -->
+<div id="viewHome" class="card">
+  <h2>あそぶ準備</h2>
+  <div id="localNotice" class="notice hidden">いまは<strong>ローカルお試しモード</strong>です（オンライン設定がまだ入っていません）。1人で両方のモードを体験できます。</div>
+  <p class="small">ニックネーム</p>
+  <input type="text" id="inName" maxlength="10" placeholder="例：みっこ">
+  <div class="row" style="margin-top:12px">
+    <button id="btnCreate">部屋をつくる</button>
+  </div>
+  <p class="small" style="margin-top:14px">部屋コード（4桁）で参加する</p>
+  <div class="row">
+    <input type="text" id="inRoom" maxlength="4" inputmode="numeric" placeholder="1234" style="flex:1">
+    <button id="btnJoin" class="sub" style="flex:1">参加する</button>
+  </div>
+  <h3>あそび方</h3>
+  <p class="small">モードA「みんなで同時描き」：全員が同じ絵描き歌に合わせて同時に描いて、最後に絵を見せ合って投票します。<br>
+  モードB「描く人＋当てる」：描く人だけが歌詞を見て描き、他の人は絵を見て答えを当てます。</p>
+</div>
+
+<!-- ロビー -->
+<div id="viewLobby" class="card hidden">
+  <h2>ロビー</h2>
+  <div class="roomcode" id="lobbyCode">----</div>
+  <div class="center">
+    <button id="btnCopy" class="ghost">🔗 招待リンクをコピー</button>
+    <span id="copyMsg" class="small"></span>
+  </div>
+  <h3>参加者（<span id="pCount">0</span>/8）</h3>
+  <ul class="plist" id="pList"></ul>
+  <div id="hostSettings">
+    <h3>ホスト設定</h3>
+    <p class="small">モード</p>
+    <div class="row">
+      <button id="modeA" class="sub">A：みんなで同時描き</button>
+      <button id="modeB" class="ghost">B：描く人＋当てる</button>
+    </div>
+    <p class="small">お題</p>
+    <div class="row">
+      <select id="selTopic" style="flex:1;padding:11px;border:2px solid #f3c6dd;border-radius:12px;font-size:16px;background:#fffafd"></select>
+    </div>
+    <div class="center" style="margin-top:12px">
+      <button id="btnStart" style="font-size:19px;padding:13px 34px">▶ ゲームスタート！</button>
+    </div>
+  </div>
+  <p id="waitHost" class="center small hidden">ホストがスタートするのを待っています…</p>
+</div>
+
+<!-- 描画フェーズ -->
+<div id="viewGame" class="card hidden">
+  <div class="row" style="flex-wrap:nowrap">
+    <span class="badge" id="gModeBadge">モードA</span>
+    <span class="badge blue" id="gPhraseBadge">フレーズ 1/6</span>
+    <span class="badge blue" id="gDrawerBadge"></span>
+  </div>
+  <div class="pbar"><div id="gProgress"></div></div>
+  <div class="lyric" id="gLyric">じゅんび…</div>
+  <div id="hostCtrls" class="tools hidden">
+    <button id="btnPause" class="sub">⏸ 一時停止</button>
+    <button id="btnPrev" class="ghost">◀ もどる</button>
+    <button id="btnNext" class="ghost">つぎへ ▶</button>
+  </div>
+  <div style="margin-top:10px">
+    <canvas id="mainCanvas" class="cv" width="400" height="400"></canvas>
+  </div>
+  <div id="toolBox" class="tools">
+    <button data-w="2">細い</button>
+    <button data-w="5" class="on">ふつう</button>
+    <button data-w="11">太い</button>
+    <button id="btnEraser" class="ghost">消しゴム</button>
+    <button id="btnUndo" class="ghost">↩ 元に戻す</button>
+    <button id="btnClear" class="ghost">全消去</button>
+  </div>
+  <div id="guessBox" class="hidden">
+    <p class="small">描く人の絵を見て、答えを当てよう！（ひらがな・カタカナどちらでもOK）</p>
+    <div class="row">
+      <input type="text" id="inGuess" maxlength="20" placeholder="答えを入力" style="flex:2">
+      <button id="btnGuess" style="flex:1">回答する</button>
+    </div>
+    <ul class="plist guess" id="guessList"></ul>
+  </div>
+  <ul class="plist guess" id="guessListDrawer" style="margin-top:8px"></ul>
+</div>
+
+<!-- 答え合わせ（共通） -->
+<div id="viewReveal" class="card hidden">
+  <h2>答え合わせ</h2>
+  <div class="answer"><span class="em" id="rEmoji">🎨</span><span id="rAnswer"></span></div>
+  <div class="side2" style="margin-top:10px">
+    <figure><canvas id="modelCanvas" class="cv thumb" width="400" height="400"></canvas><figcaption>お手本</figcaption></figure>
+    <figure><canvas id="myCanvas" class="cv thumb" width="400" height="400"></canvas><figcaption id="myCap">自分の絵</figcaption></figure>
+  </div>
+  <div class="center" style="margin-top:10px">
+    <button id="btnReplay1" class="sub">▶ リプレイで見比べる</button>
+  </div>
+  <div id="replayMount1"></div>
+  <div class="center" style="margin-top:12px">
+    <button id="btnToNext" class="hidden">つぎへ進む</button>
+    <p id="revealWait" class="small">ホストの操作を待っています…</p>
+  </div>
+</div>
+
+<!-- ギャラリー（モードA） -->
+<div id="viewGallery" class="card hidden">
+  <h2>みんなの絵ギャラリー</h2>
+  <p class="small">絵をタップすると、その人のリプレイが見られます。</p>
+  <div class="answer" style="font-size:22px"><span id="galEmoji"></span> 答え：<span id="galAnswer"></span></div>
+  <div class="grid" id="galGrid" style="margin-top:10px"></div>
+  <div id="replayMount2"></div>
+  <div class="center" style="margin-top:12px">
+    <button id="btnToVote" class="hidden">🗳 投票へ進む</button>
+    <p id="galWait" class="small">ホストの操作を待っています…</p>
+  </div>
+</div>
+
+<!-- 投票（モードA） -->
+<div id="viewVote" class="card hidden">
+  <h2>投票タイム</h2>
+  <h3>🏆 最も似てる！と思う絵</h3>
+  <div id="voteSim"></div>
+  <h3>😂 最も面白い！と思う絵</h3>
+  <div id="voteFun"></div>
+  <div class="center" style="margin-top:10px">
+    <button id="btnVote">投票する</button>
+    <span id="voteMsg" class="small"></span>
+  </div>
+  <div class="center" style="margin-top:8px">
+    <button id="btnToAward" class="sub hidden">結果発表へ</button>
+    <p id="voteWait" class="small hidden">ホストの操作を待っています…</p>
+  </div>
+</div>
+
+<!-- 表彰（モードA） -->
+<div id="viewAward" class="card hidden">
+  <h2>結果発表 🎉</h2>
+  <div id="awardBody"></div>
+  <div class="center" style="margin-top:12px">
+    <button id="btnBackLobby1" class="hidden">ロビーに戻る</button>
+    <p id="awardWait" class="small">ホストの操作を待っています…</p>
+  </div>
+</div>
+
+<!-- 最終順位（モードB） -->
+<div id="viewFinal" class="card hidden">
+  <h2>最終順位 🎉</h2>
+  <ul class="plist" id="finalList"></ul>
+  <div class="center" style="margin-top:12px">
+    <button id="btnBackLobby2" class="hidden">ロビーに戻る</button>
+    <p id="finalWait" class="small">ホストの操作を待っています…</p>
+  </div>
+</div>
+
+</div>
+
+<!-- リプレイ部品（テンプレート） -->
+<template id="replayTpl">
+  <div class="card" style="background:#fffafd;margin-top:12px">
+    <h3 style="margin-top:0">🎬 リプレイ：<span class="rpName"></span></h3>
+    <div class="side2">
+      <figure><canvas class="cv thumb rpPlayer" width="400" height="400"></canvas><figcaption>プレイヤーの絵</figcaption></figure>
+      <figure><canvas class="cv thumb rpModel" width="400" height="400"></canvas><figcaption>お手本</figcaption></figure>
+    </div>
+    <div class="lyric rpLyric" style="min-height:52px;font-size:18px;margin-top:8px"></div>
+    <input type="range" class="rpSeek" min="0" max="1000" value="0" style="margin-top:8px">
+    <div class="center">
+      <button class="sub rpPlay">▶ 再生</button>
+      <button class="ghost rpClose">閉じる</button>
+    </div>
+  </div>
+</template>
+
+<footer>みんなで絵描き歌（オリジナルお題）</footer>
+</body>
+</html>
+<script>
+"use strict";
+/* ========= Firebase 設定（本番ではここに差し込む） ========= */
+const firebaseConfig = {
+  apiKey: "AIzaSyCkgYxBJcNhpfBNRApN7XWhDxLnsTegWDw",
+  authDomain: "ekakika-online.firebaseapp.com",
+  databaseURL: "https://ekakika-online-default-rtdb.firebaseio.com",
+  projectId: "ekakika-online",
+  storageBucket: "ekakika-online.firebasestorage.app",
+  messagingSenderId: "664078684573",
+  appId: "1:664078684573:web:9255d4007f42da90c01f74"
+};
+const HAS_FB = !!(firebaseConfig && firebaseConfig.apiKey && window.firebase);
+let db = null;
+if (HAS_FB) { try { firebase.initializeApp(firebaseConfig); db = firebase.database(); } catch(e) { db = null; } }
+const LOCAL = !db;
+
+/* ========= お題データ（全てオリジナル） =========
+   座標系 0〜400。プリミティブ:
+   line:{t:'line',x1,y1,x2,y2} poly:{t:'poly',pts:[[x,y]..],c:閉じる}
+   circle:{t:'circle',x,y,r} arc:{t:'arc',x,y,r,a1,a2(度)} dot:{t:'dot',x,y,r}
+   model は6フレーズ分の配列（各要素がそのフレーズで描く線の配列） */
+/*TOPICS_START*/
+const TOPICS = [
+{answer:"かえる",answers:["かえる","カエル","蛙","frog","かわず"],emoji:"🐸",
+ phrases:["まあるい おかおを ひとつ描き","おかおの上に まるを ふたつ","まるの中に くろい まる","にっこり おくちを かこう","ほっぺに ぐるぐる うずまき","おめめの上に まゆげを ちょん"],
+ model:[
+  [{t:'circle',x:200,y:215,r:105}],
+  [{t:'circle',x:135,y:115,r:34},{t:'circle',x:265,y:115,r:34}],
+  [{t:'dot',x:135,y:115,r:9},{t:'dot',x:265,y:115,r:9}],
+  [{t:'arc',x:200,y:215,r:62,a1:25,a2:155}],
+  [{t:'arc',x:118,y:245,r:17,a1:0,a2:360},{t:'arc',x:282,y:245,r:17,a1:0,a2:360}],
+  [{t:'arc',x:135,y:88,r:16,a1:200,a2:330},{t:'arc',x:265,y:88,r:16,a1:210,a2:340}]
+ ]},
+{answer:"たこ",answers:["たこ","タコ","蛸","octopus"],emoji:"🐙",
+ phrases:["まんまる あたまを ひとつ描き","あたまの下は なみなみ もよう","おめめを ふたつ ぱちり","ちいさな おくち まるひとつ","あしを 三本 すらりと のばし","のこりの あしと まるい あしあと"],
+ model:[
+  [{t:'circle',x:200,y:155,r:88}],
+  [{t:'poly',pts:[[118,205],[142,238],[168,208],[200,238],[232,208],[258,238],[282,205]]}],
+  [{t:'dot',x:163,y:150,r:10},{t:'dot',x:237,y:150,r:10}],
+  [{t:'circle',x:200,y:192,r:14}],
+  [{t:'line',x1:135,y1:225,x2:112,y2:308},{t:'line',x1:200,y1:240,x2:200,y2:322},{t:'line',x1:265,y1:225,x2:288,y2:308}],
+  [{t:'line',x1:162,y1:238,x2:148,y2:315},{t:'line',x1:238,y1:238,x2:252,y2:315},{t:'dot',x:118,y:282,r:6},{t:'dot',x:200,y:295,r:6},{t:'dot',x:282,y:282,r:6}]
+ ]},
+{answer:"さくらんぼ",answers:["さくらんぼ","サクランボ","桜桃","cherry","チェリー"],emoji:"🍒",
+ phrases:["うえから すらりと くきを 一本","くきから わかれる もう一本","ひだりの まるを おおきく 描き","みぎにも まるを おおきく 描き","まるに てかりを ちいさく まるで","くきの上に はっぱを 一枚"],
+ model:[
+  [{t:'poly',pts:[[205,55],[225,100],[255,150],[272,205]]}],
+  [{t:'poly',pts:[[205,55],[172,105],[148,168]]}],
+  [{t:'circle',x:140,y:255,r:68}],
+  [{t:'circle',x:272,y:268,r:72}],
+  [{t:'circle',x:115,y:228,r:12},{t:'circle',x:247,y:240,r:12}],
+  [{t:'poly',pts:[[205,55],[258,32],[282,62],[232,82],[205,55]],c:true}]
+ ]},
+{answer:"かさ",answers:["かさ","カサ","傘","umbrella","アンブレラ"],emoji:"🌂",
+ phrases:["おおきな おやまを ひとつ描き","やまの ふちは なみなみに","てっぺんに ちょこんと まるを","まんなかから まっすぐ 一本","さきっぽ くるりと まげて","あめつぶ 三つ ぽつり ぽつり"],
+ model:[
+  [{t:'arc',x:200,y:205,r:140,a1:180,a2:360}],
+  [{t:'arc',x:95,y:205,r:35,a1:0,a2:180},{t:'arc',x:165,y:205,r:35,a1:0,a2:180},{t:'arc',x:235,y:205,r:35,a1:0,a2:180},{t:'arc',x:305,y:205,r:35,a1:0,a2:180}],
+  [{t:'line',x1:200,y1:65,x2:200,y2:42},{t:'dot',x:200,y:38,r:6}],
+  [{t:'line',x1:200,y1:205,x2:200,y2:322}],
+  [{t:'arc',x:176,y:322,r:24,a1:0,a2:180}],
+  [{t:'line',x1:88,y1:88,x2:80,y2:118},{t:'line',x1:315,y1:80,x2:307,y2:110},{t:'line',x1:200,y1:28,x2:194,y2:52}]
+ ]},
+{answer:"アイスクリーム",answers:["アイスクリーム","あいすくりーむ","アイス","icecream","そふとくりーむ","ソフトクリーム"],emoji:"🍦",
+ phrases:["てっぺんに まあるい 山を描き","山の下は なみなみ もよう","下には さんかくの さかさま","さんかくに あみめを すらすら","山の上に まるを ちょこん","キラキラ ちいさな 線を ちらして"],
+ model:[
+  [{t:'circle',x:200,y:155,r:78}],
+  [{t:'arc',x:148,y:215,r:26,a1:0,a2:180},{t:'arc',x:200,y:215,r:26,a1:0,a2:180},{t:'arc',x:252,y:215,r:26,a1:0,a2:180}],
+  [{t:'poly',pts:[[138,228],[262,228],[200,368],[138,228]],c:true}],
+  [{t:'line',x1:158,y1:262,x2:228,y2:262},{t:'line',x1:172,y1:298,x2:214,y2:298},{t:'line',x1:228,y1:240,x2:172,y2:330},{t:'line',x1:172,y1:240,x2:228,y2:330}],
+  [{t:'circle',x:200,y:62,r:17}],
+  [{t:'line',x1:158,y1:128,x2:172,y2:140},{t:'line',x1:232,y1:118,x2:222,y2:132},{t:'line',x1:196,y1:168,x2:210,y2:178}]
+ ]},
+{answer:"いえ",answers:["いえ","イエ","家","house","おうち","うち"],emoji:"🏠",
+ phrases:["しかくい おはこを ひとつ描き","うえに さんかく のせて","まんなかに たての しかく","まるい まどを ふたつ ならべ","さんかくの横に しかくを たてて","ドアに まるを ちょんと つけて"],
+ model:[
+  [{t:'poly',pts:[[112,205],[288,205],[288,342],[112,342],[112,205]],c:true}],
+  [{t:'poly',pts:[[88,205],[200,108],[312,205]]}],
+  [{t:'poly',pts:[[176,342],[176,262],[224,262],[224,342]]}],
+  [{t:'circle',x:146,y:252,r:19},{t:'circle',x:254,y:252,r:19}],
+  [{t:'poly',pts:[[248,138],[248,96],[274,96],[274,168]]}],
+  [{t:'dot',x:216,y:305,r:5},{t:'line',x1:60,y1:342,x2:340,y2:342}]
+ ]},
+{answer:"くるま",answers:["くるま","クルマ","車","car","じどうしゃ","自動車"],emoji:"🚗",
+ phrases:["よこなが ボディを すらりと描き","うえに お山の まどがらす","まるい タイヤを ふたつ つけて","タイヤの まんなか まるひとつ","ドアの 線と とってを 一本","じめんの 線と ライトを ちょん"],
+ model:[
+  [{t:'poly',pts:[[66,282],[66,238],[128,232],[152,192],[262,192],[288,232],[334,238],[334,282]]}],
+  [{t:'poly',pts:[[158,228],[172,200],[205,200],[205,228]]},{t:'poly',pts:[[214,200],[252,200],[268,228],[214,228]]}],
+  [{t:'circle',x:118,y:284,r:29},{t:'circle',x:282,y:284,r:29}],
+  [{t:'dot',x:118,y:284,r:8},{t:'dot',x:282,y:284,r:8}],
+  [{t:'line',x1:205,y1:232,x2:205,y2:278},{t:'line',x1:216,y1:252,x2:238,y2:252}],
+  [{t:'line',x1:40,y1:316,x2:360,y2:316},{t:'dot',x:330,y:256,r:7}]
+ ]},
+{answer:"さかな",answers:["さかな","サカナ","魚","fish"],emoji:"🐟",
+ phrases:["とがった まるを よこながに","うしろに さんかく ひらひら","おめめを ひとつ ぱちりと","おかおに ぐいっと 一本線","せなかに さんかく のせて","うろこ もようを まるく 三つ"],
+ model:[
+  [{t:'poly',pts:[[74,200],[138,142],[228,132],[292,168],[306,200],[292,232],[228,268],[138,258],[74,200]],c:true}],
+  [{t:'poly',pts:[[298,200],[352,148],[352,252],[298,200]],c:true}],
+  [{t:'dot',x:126,y:184,r:10}],
+  [{t:'arc',x:168,y:200,r:46,a1:-70,a2:70}],
+  [{t:'poly',pts:[[186,146],[224,108],[238,152]]}],
+  [{t:'arc',x:216,y:196,r:16,a1:-80,a2:80},{t:'arc',x:246,y:214,r:16,a1:-80,a2:80},{t:'line',x1:80,y1:206,x2:104,y2:200}]
+ ]},
+{answer:"とり",answers:["とり","トリ","鳥","bird","ことり","小鳥"],emoji:"🐦",
+ phrases:["まあるい からだを ひとつ描き","うえに まあるい あたまを のせて","くちばし さんかく とがらせて","おめめを ひとつ ぱちり","おなかに はねの まるを 描き","しっぽと あしを ちょんちょんと"],
+ model:[
+  [{t:'circle',x:188,y:228,r:84}],
+  [{t:'circle',x:262,y:132,r:54}],
+  [{t:'poly',pts:[[308,124],[356,140],[308,158],[308,124]],c:true}],
+  [{t:'dot',x:272,y:122,r:8}],
+  [{t:'arc',x:176,y:238,r:44,a1:-60,a2:130}],
+  [{t:'poly',pts:[[112,206],[58,168],[66,232],[110,252]]},{t:'line',x1:168,y1:308,x2:168,y2:344},{t:'line',x1:212,y1:308,x2:212,y2:344},{t:'line',x1:152,y1:344,x2:184,y2:344},{t:'line',x1:196,y1:344,x2:228,y2:344}]
+ ]},
+{answer:"ひまわり",answers:["ひまわり","ヒマワリ","向日葵","sunflower"],emoji:"🌻",
+ phrases:["まんなかに まあるい おかお","まわりに はなびら ぐるりと 八つ","おかおに たねを てんてんと","下へ すらりと くきを のばし","はっぱを 左右に ひらりと","はなびら もう一列 ぐるりと"],
+ model:[
+  [{t:'circle',x:200,y:168,r:62}],
+  [{t:'circle',x:295,y:168,r:26},{t:'circle',x:267,y:235,r:26},{t:'circle',x:200,y:263,r:26},{t:'circle',x:133,y:235,r:26},{t:'circle',x:105,y:168,r:26},{t:'circle',x:133,y:101,r:26},{t:'circle',x:200,y:73,r:26},{t:'circle',x:267,y:101,r:26}],
+  [{t:'dot',x:178,y:150,r:5},{t:'dot',x:222,y:150,r:5},{t:'dot',x:200,y:186,r:5},{t:'dot',x:168,y:196,r:5},{t:'dot',x:232,y:196,r:5}],
+  [{t:'line',x1:200,y1:288,x2:200,y2:378}],
+  [{t:'poly',pts:[[200,322],[148,300],[128,332],[172,352],[200,338]]},{t:'poly',pts:[[200,322],[252,300],[272,332],[228,352],[200,338]]}],
+  [{t:'circle',x:282,y:204,r:20},{t:'circle',x:236,y:256,r:20},{t:'circle',x:164,y:256,r:20},{t:'circle',x:118,y:204,r:20}]
+ ]},
+{answer:"ふね",answers:["ふね","フネ","船","boat","ship","ヨット","よっと"],emoji:"⛵",
+ phrases:["まんなかに たての ぼう 一本","ぼうの右に おおきな さんかく","ぼうの左に ちいさな さんかく","下には おふねの しかく すらり","てっぺんに はたを ひらりと","おふねの下は なみなみ もよう"],
+ model:[
+  [{t:'line',x1:200,y1:74,x2:200,y2:262}],
+  [{t:'poly',pts:[[200,92],[200,214],[292,214],[200,92]],c:true}],
+  [{t:'poly',pts:[[200,116],[200,214],[128,214],[200,116]],c:true}],
+  [{t:'poly',pts:[[88,262],[312,262],[272,312],[128,312],[88,262]],c:true}],
+  [{t:'poly',pts:[[200,74],[238,86],[200,100]]}],
+  [{t:'arc',x:105,y:338,r:28,a1:180,a2:360},{t:'arc',x:161,y:338,r:28,a1:180,a2:360},{t:'arc',x:217,y:338,r:28,a1:180,a2:360},{t:'arc',x:273,y:338,r:28,a1:180,a2:360},{t:'arc',x:329,y:338,r:28,a1:180,a2:360}]
+ ]},
+{answer:"ねこ",answers:["ねこ","ネコ","猫","cat","にゃんこ"],emoji:"🐱",
+ phrases:["まあるい おかおを ひとつ描き","おかおの上に みみ ふたつ","おめめを ふたつ ぱちりと","まんなかに ちいさな はな","おひげを 左右に 三本ずつ","みみの 中にも ちいさな さんかく"],
+ model:[
+  [{t:'circle',x:200,y:212,r:104}],
+  [{t:'poly',pts:[[118,142],[102,58],[178,104],[118,142]],c:true},{t:'poly',pts:[[282,142],[298,58],[222,104],[282,142]],c:true}],
+  [{t:'dot',x:156,y:200,r:10},{t:'dot',x:244,y:200,r:10}],
+  [{t:'poly',pts:[[188,238],[212,238],[200,252],[188,238]],c:true},{t:'arc',x:184,y:252,r:16,a1:0,a2:120},{t:'arc',x:216,y:252,r:16,a1:60,a2:180}],
+  [{t:'line',x1:96,y1:228,x2:44,y2:214},{t:'line',x1:96,y1:248,x2:44,y2:250},{t:'line',x1:96,y1:268,x2:48,y2:284},{t:'line',x1:304,y1:228,x2:356,y2:214},{t:'line',x1:304,y1:248,x2:356,y2:250},{t:'line',x1:304,y1:268,x2:352,y2:284}],
+  [{t:'poly',pts:[[124,124],[118,84],[152,106]]},{t:'poly',pts:[[276,124],[282,84],[248,106]]}]
+ ]}
+];
+/*TOPICS_END*/
+
+/* ========= 共通ユーティリティ ========= */
+const $ = id => document.getElementById(id);
+const PHRASE_MS = 6000, TOTAL_MS = PHRASE_MS * 6;
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function normAns(s){
+  if(!s) return "";
+  s = String(s).trim().replace(/\s+/g,"");
+  s = s.replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60)); // カタカナ→ひらがな
+  const small = {"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","ゃ":"や","ゅ":"ゆ","ょ":"よ","っ":"つ","ゎ":"わ"};
+  s = s.replace(/[ぁぃぅぇぉゃゅょっゎ]/g, ch => small[ch] || ch);
+  s = s.replace(/ー/g, ""); // 長音は無視
+  return s;
+}
+function isCorrect(text, topic){ const n = normAns(text); if(!n) return false; return topic.answers.some(a => normAns(a) === n); }
+
+/* ========= 状態 ========= */
+let myId = sessionStorage.getItem("ekaki_pid");
+if(!myId){ myId = "p" + Math.random().toString(36).slice(2,10); sessionStorage.setItem("ekaki_pid", myId); }
+let myName = "";
+let roomCode = "";
+let S = { meta:{}, players:{}, drawings:{}, votes:{}, guesses:{} };
+let listenersAttached = false;
+let lastPhase = "";
+let selMode = "A";
+let myStrokes = [];        // 自分の描画ストローク
+let curStroke = null;
+let penW = 5, erasing = false;
+let uploadedFor = "";      // アップロード済みのフェーズキー
+let scoredRound = -1;      // B: スコア処理済みラウンド（ホスト用）
+let guessRenderedRound = -2;
+
+function isHost(){ return S.meta && S.meta.hostId === myId; }
+function playerList(){ return Object.keys(S.players||{}).map(id=>({id, ...S.players[id]})).sort((a,b)=>(a.joinedAt||0)-(b.joinedAt||0)); }
+function curTopic(){
+  const m = S.meta||{};
+  let idx = (typeof m.topicSeed === "number") ? m.topicSeed : 0;
+  if(m.mode === "B") idx = (idx + (m.round||0)) % TOPICS.length;
+  return TOPICS[idx % TOPICS.length];
+}
+function drawerId(){
+  const m = S.meta||{}; const order = m.order||[];
+  if(!order.length) return "";
+  return order[(m.round||0) % order.length];
+}
+function drawingOf(pid){
+  const d = (S.drawings||{})[pid];
+  if(!d || !d.s) return [];
+  try { return JSON.parse(d.s); } catch(e){ return []; }
+}
+
+/* ========= データ層（Firebase / ローカル共通） ========= */
+function ref(path){ return db.ref("rooms/" + roomCode + (path ? "/" + path : "")); }
+function setPath(path, val){
+  if(LOCAL){ setLocal(path, val); render(); }
+  else ref(path).set(val);
+}
+function updPath(path, obj){
+  if(LOCAL){ const cur = getLocal(path) || {}; setLocal(path, Object.assign({}, cur, obj)); render(); }
+  else ref(path).update(obj);
+}
+function pushPath(path, val){
+  if(LOCAL){ const k = "g" + Math.random().toString(36).slice(2,9); setLocal(path + "/" + k, val); render(); return k; }
+  return ref(path).push(val).key;
+}
+function getLocal(path){
+  const root = {meta:S.meta, players:S.players, drawings:S.drawings, votes:S.votes, guesses:S.guesses};
+  if(!path) return root;
+  return path.split("/").reduce((o,k)=> (o==null? o : o[k]), root);
+}
+function setLocal(path, val){
+  const root = {meta:S.meta, players:S.players, drawings:S.drawings, votes:S.votes, guesses:S.guesses};
+  const parts = path.split("/");
+  let o = root;
+  for(let i=0;i<parts.length-1;i++){ if(o[parts[i]]==null) o[parts[i]]={}; o = o[parts[i]]; }
+  if(val === null) delete o[parts[parts.length-1]]; else o[parts[parts.length-1]] = val;
+  S.meta = root.meta; S.players = root.players; S.drawings = root.drawings; S.votes = root.votes; S.guesses = root.guesses;
+}
+function attachListeners(){
+  if(LOCAL || listenersAttached || !roomCode) return;
+  listenersAttached = true;
+  ref("meta").on("value", sn => { S.meta = sn.val() || {}; render(); });
+  ref("players").on("value", sn => { S.players = sn.val() || {}; render(); });
+  ref("drawings").on("value", sn => { S.drawings = sn.val() || {}; render(); });
+  ref("votes").on("value", sn => { S.votes = sn.val() || {}; render(); });
+  ref("guesses").on("value", sn => { S.guesses = sn.val() || {}; render(); });
+  // 再接続時に自分のデータを書き直す
+  db.ref(".info/connected").on("value", sn => {
+    if(sn.val() === true && myName){
+      ref("players/" + myId).update({name:myName, joinedAt: firebase.database.ServerValue.TIMESTAMP});
+      ref("players/" + myId).onDisconnect().remove();
+    }
+  });
+}
+</script>
+<script>
+"use strict";
+/* ========= 部屋の作成・参加 ========= */
+function genCode(){ return String(Math.floor(1000 + Math.random()*9000)); }
+function enterRoom(code, asHost){
+  roomCode = code;
+  myName = ($("inName").value || "").trim() || "ななし";
+  attachListeners();
+  if(LOCAL){
+    S = { meta:{}, players:{}, drawings:{}, votes:{}, guesses:{} };
+    if(asHost) S.meta = { hostId:myId, phase:"lobby", mode:"A", topicSeed:0 };
+    S.players[myId] = { name:myName, joinedAt:Date.now(), score:0 };
+    render();
+    return;
+  }
+  const pRef = ref("players/" + myId);
+  pRef.set({ name:myName, joinedAt: firebase.database.ServerValue.TIMESTAMP, score:0 });
+  pRef.onDisconnect().remove();
+  if(asHost){
+    ref("meta").set({ hostId:myId, phase:"lobby", mode:"A", topicSeed:0 });
+  }
+  render();
+}
+$("btnCreate").addEventListener("click", () => {
+  if(playerCountOnline() >= 8) {}
+  enterRoom(genCode(), true);
+});
+$("btnJoin").addEventListener("click", () => {
+  const code = ($("inRoom").value || "").trim();
+  if(!/^\d{4}$/.test(code)){ alert("4桁の部屋コードを入れてね"); return; }
+  if(LOCAL){ enterRoom(code, false); if(!S.meta.hostId){ S.meta = { hostId:myId, phase:"lobby", mode:"A", topicSeed:0 }; } render(); return; }
+  ref("meta").once("value").then(sn => {
+    if(!sn.exists()){ alert("その部屋が見つかりませんでした"); return; }
+    if(Object.keys(S.players||{}).length >= 8){}
+    enterRoom(code, false);
+  });
+});
+function playerCountOnline(){ return Object.keys(S.players||{}).length; }
+$("btnCopy").addEventListener("click", () => {
+  const url = location.origin + location.pathname + "?room=" + roomCode;
+  const done = () => { $("copyMsg").textContent = "コピーしました！"; setTimeout(()=>$("copyMsg").textContent="", 2000); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, done);
+  else { prompt("このリンクを友達に送ってね", url); }
+});
+
+/* ロビー設定 */
+$("modeA").addEventListener("click", () => { selMode = "A"; paintModeBtns(); });
+$("modeB").addEventListener("click", () => { selMode = "B"; paintModeBtns(); });
+function paintModeBtns(){
+  $("modeA").className = selMode === "A" ? "sub" : "ghost";
+  $("modeB").className = selMode === "B" ? "sub" : "ghost";
+}
+(function fillTopics(){
+  const sel = $("selTopic");
+  sel.innerHTML = '<option value="-1">🎲 ランダム</option>' + TOPICS.map((t,i)=>'<option value="'+i+'">'+esc(t.emoji)+" "+esc(t.answer)+'</option>').join("");
+})();
+
+$("btnStart").addEventListener("click", () => {
+  if(!isHost()) return;
+  const players = playerList();
+  if(!LOCAL && players.length < 2){ alert("2人以上そろってからスタートしてね"); return; }
+  if(players.length > 8){ alert("参加者は8人までです"); return; }
+  let seed = parseInt($("selTopic").value, 10);
+  if(seed < 0 || isNaN(seed)) seed = Math.floor(Math.random()*TOPICS.length);
+  // スコア初期化
+  players.forEach(p => updPath("players/" + p.id, {score:0}));
+  setPath("drawings", {}); setPath("votes", {}); setPath("guesses", {});
+  myStrokes = []; uploadedFor = ""; scoredRound = -1; guessRenderedRound = -2;
+  updPath("meta", {
+    mode: selMode, topicSeed: seed, phase: selMode === "A" ? "draw" : "bdraw",
+    phraseIdx: 0, phraseStart: Date.now(), playing: true,
+    round: 0, order: players.map(p=>p.id), winnerGuessId: null
+  });
+  clearMainCanvas();
+});
+
+/* ========= ホスト操作（歌詞進行） ========= */
+function hostSetPhrase(idx, playing){
+  idx = Math.max(0, Math.min(5, idx));
+  updPath("meta", { phraseIdx: idx, phraseStart: Date.now(), playing: !!playing });
+}
+$("btnPause").addEventListener("click", () => {
+  if(!isHost()) return;
+  const m = S.meta;
+  if(m.playing){ updPath("meta", { playing:false, pausedElapsed: Date.now() - (m.phraseStart||Date.now()) }); }
+  else { updPath("meta", { playing:true, phraseStart: Date.now() - (m.pausedElapsed||0) }); }
+});
+$("btnNext").addEventListener("click", () => { if(isHost()) hostAdvance(); });
+$("btnPrev").addEventListener("click", () => { if(isHost()) hostSetPhrase((S.meta.phraseIdx||0) - 1, S.meta.playing); });
+
+function hostAdvance(){
+  const m = S.meta;
+  if((m.phraseIdx||0) < 5) hostSetPhrase((m.phraseIdx||0) + 1, true);
+  else endDrawPhase();
+}
+function endDrawPhase(){
+  uploadMyDrawing();
+  if(S.meta.mode === "A") updPath("meta", { phase:"reveal", playing:false });
+  else updPath("meta", { phase:"breveal", playing:false });
+}
+
+/* ホストの自動進行＋Bモードのスコア処理（500ms間隔） */
+setInterval(() => {
+  if(!roomCode || !isHost()) return;
+  const m = S.meta;
+  if((m.phase === "draw" || m.phase === "bdraw") && m.playing){
+    if(Date.now() - (m.phraseStart||0) >= PHRASE_MS) hostAdvance();
+  }
+  if(m.phase === "bdraw") processCorrectGuess();
+}, 500);
+
+function processCorrectGuess(){
+  const m = S.meta;
+  if(scoredRound === (m.round||0)) return;
+  const gs = Object.keys(S.guesses||{}).map(k=>({key:k, ...S.guesses[k]}))
+    .filter(g => g.round === (m.round||0) && g.correct)
+    .sort((a,b)=>(a.ts||0)-(b.ts||0));
+  if(!gs.length) return;
+  const win = gs[0];
+  scoredRound = m.round||0;
+  const dId = drawerId();
+  const gp = (S.players||{})[win.pid]; const dp = (S.players||{})[dId];
+  if(gp) updPath("players/" + win.pid, { score: (gp.score||0) + 3 });
+  if(dp && dId !== win.pid) updPath("players/" + dId, { score: (dp.score||0) + 2 });
+  uploadMyDrawing();
+  updPath("meta", { phase:"breveal", playing:false, winnerGuessId: win.pid, winnerName: win.name || "" });
+}
+
+/* ========= 描画キャンバス ========= */
+const cv = $("mainCanvas"), ctx = cv.getContext("2d");
+function clearMainCanvas(){ ctx.save(); ctx.globalCompositeOperation="source-over"; ctx.fillStyle="#fff"; ctx.fillRect(0,0,400,400); ctx.restore(); redrawMine(); }
+function redrawMine(){
+  ctx.save(); ctx.globalCompositeOperation="source-over"; ctx.fillStyle="#fff"; ctx.fillRect(0,0,400,400); ctx.restore();
+  myStrokes.forEach(st => drawStroke(ctx, st, 1));
+}
+function drawStroke(c, st, prog){
+  const pts = st.p || [];
+  if(!pts.length) return;
+  c.save();
+  c.lineCap = "round"; c.lineJoin = "round"; c.lineWidth = st.w || 5;
+  if(st.e){ c.globalCompositeOperation = "destination-out"; c.strokeStyle = "rgba(0,0,0,1)"; }
+  else { c.globalCompositeOperation = "source-over"; c.strokeStyle = "#333"; }
+  const n = Math.max(2, Math.floor(pts.length * Math.min(1, prog)));
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  if(pts.length === 1 || n < 2) c.lineTo(pts[0][0]+0.1, pts[0][1]+0.1);
+  else for(let i=1;i<n;i++) c.lineTo(pts[i][0], pts[i][1]);
+  c.stroke(); c.restore();
+}
+function nowOffset(){
+  const m = S.meta;
+  const within = m.playing ? Math.min(PHRASE_MS, Date.now() - (m.phraseStart||Date.now())) : (m.pausedElapsed||0);
+  return Math.max(0, (m.phraseIdx||0) * PHRASE_MS + within);
+}
+function canIDraw(){
+  const m = S.meta;
+  if(m.phase === "draw") return true;
+  if(m.phase === "bdraw") return drawerId() === myId;
+  return false;
+}
+function canvasPos(ev){
+  const r = cv.getBoundingClientRect();
+  return [ Math.round((ev.clientX - r.left) * 400 / r.width), Math.round((ev.clientY - r.top) * 400 / r.height) ];
+}
+let syncTimer = null;
+function scheduleSync(){
+  if(S.meta.phase !== "bdraw") return;
+  if(syncTimer) return;
+  syncTimer = setTimeout(() => { syncTimer = null; uploadMyDrawing(true); }, 350);
+}
+cv.addEventListener("pointerdown", ev => {
+  if(!canIDraw()) return;
+  ev.preventDefault(); cv.setPointerCapture(ev.pointerId);
+  curStroke = { p:[canvasPos(ev)], w: penW, e: erasing, t: nowOffset(), te: nowOffset() };
+  myStrokes.push(curStroke);
+});
+cv.addEventListener("pointermove", ev => {
+  if(!curStroke) return;
+  ev.preventDefault();
+  curStroke.p.push(canvasPos(ev)); curStroke.te = nowOffset();
+  // 直前区間だけ描く（全体再描画を避ける）
+  const p = curStroke.p, n = p.length;
+  ctx.save(); ctx.lineCap="round"; ctx.lineJoin="round"; ctx.lineWidth = curStroke.w;
+  if(curStroke.e){ ctx.globalCompositeOperation="destination-out"; ctx.strokeStyle="rgba(0,0,0,1)"; } else ctx.strokeStyle="#333";
+  ctx.beginPath(); ctx.moveTo(p[n-2][0], p[n-2][1]); ctx.lineTo(p[n-1][0], p[n-1][1]); ctx.stroke(); ctx.restore();
+  scheduleSync();
+});
+function strokeEnd(){
+  if(!curStroke) return;
+  curStroke.te = nowOffset();
+  curStroke = null;
+  if(S.meta.phase === "bdraw") uploadMyDrawing(true);
+}
+cv.addEventListener("pointerup", strokeEnd);
+cv.addEventListener("pointercancel", strokeEnd);
+document.querySelectorAll("#toolBox button[data-w]").forEach(b => {
+  b.addEventListener("click", () => {
+    penW = parseInt(b.dataset.w, 10); erasing = false; $("btnEraser").classList.remove("on");
+    document.querySelectorAll("#toolBox button[data-w]").forEach(x=>x.classList.toggle("on", x===b));
+  });
+});
+$("btnEraser").addEventListener("click", () => { erasing = !erasing; $("btnEraser").classList.toggle("on", erasing); });
+$("btnUndo").addEventListener("click", () => { if(!canIDraw()) return; myStrokes.pop(); redrawMine(); if(S.meta.phase==="bdraw") uploadMyDrawing(true); });
+$("btnClear").addEventListener("click", () => { if(!canIDraw()) return; if(!confirm("全部消しますか？")) return; myStrokes = []; redrawMine(); if(S.meta.phase==="bdraw") uploadMyDrawing(true); });
+
+function uploadMyDrawing(partial){
+  const key = (S.meta.phase||"") + ":" + (S.meta.round||0);
+  if(!partial && uploadedFor === key && S.meta.mode === "A") return;
+  if(S.meta.mode === "B" && drawerId() !== myId && S.meta.phase !== "draw") { /* Bでは描く人だけ */ if(S.meta.phase === "bdraw" || S.meta.phase === "breveal") return; }
+  setPath("drawings/" + myId, { s: JSON.stringify(myStrokes) });
+  if(!partial) uploadedFor = key;
+}
+
+/* ========= モードB：回答 ========= */
+$("btnGuess").addEventListener("click", submitGuess);
+$("inGuess").addEventListener("keydown", ev => { if(ev.key === "Enter") submitGuess(); });
+function submitGuess(){
+  const text = ($("inGuess").value || "").trim();
+  if(!text) return;
+  $("inGuess").value = "";
+  const topic = curTopic();
+  pushPath("guesses", { pid: myId, name: myName, text: text, correct: isCorrect(text, topic), round: S.meta.round||0, ts: Date.now() });
+}
+</script>
+<script>
+"use strict";
+/* ========= お手本（線データ）の描画 ========= */
+function primPoints(pr){
+  if(pr.t === "line") return [[pr.x1,pr.y1],[pr.x2,pr.y2]];
+  if(pr.t === "poly"){ const pts = pr.pts.slice(); if(pr.c && pts.length>2) pts.push(pts[0]); return pts; }
+  return null;
+}
+function drawPartialPath(c, pts, prog){
+  if(!pts || pts.length < 2 || prog <= 0) return;
+  let total = 0; const segs = [];
+  for(let i=1;i<pts.length;i++){ const d = Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]); segs.push(d); total += d; }
+  let remain = total * Math.min(1, prog);
+  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for(let i=1;i<pts.length;i++){
+    if(remain >= segs[i-1]){ c.lineTo(pts[i][0], pts[i][1]); remain -= segs[i-1]; }
+    else {
+      const r = segs[i-1] === 0 ? 0 : remain / segs[i-1];
+      c.lineTo(pts[i-1][0] + (pts[i][0]-pts[i-1][0])*r, pts[i-1][1] + (pts[i][1]-pts[i-1][1])*r);
+      break;
+    }
+  }
+  c.stroke();
+}
+function drawPrim(c, pr, prog){
+  if(prog <= 0) return;
+  c.save(); c.strokeStyle = "#333"; c.fillStyle = "#333"; c.lineWidth = 5; c.lineCap = "round"; c.lineJoin = "round";
+  const pts = primPoints(pr);
+  if(pts) drawPartialPath(c, pts, prog);
+  else if(pr.t === "circle"){
+    c.beginPath(); c.arc(pr.x, pr.y, pr.r, -Math.PI/2, -Math.PI/2 + Math.PI*2*Math.min(1,prog)); c.stroke();
+  } else if(pr.t === "arc"){
+    let sweep = pr.a2 - pr.a1; if(sweep <= 0) sweep += 360;
+    const a1 = pr.a1 * Math.PI/180;
+    c.beginPath(); c.arc(pr.x, pr.y, pr.r, a1, a1 + sweep*Math.PI/180*Math.min(1,prog)); c.stroke();
+  } else if(pr.t === "dot"){
+    c.beginPath(); c.arc(pr.x, pr.y, pr.r * Math.min(1, prog*1.5), 0, Math.PI*2); c.fill();
+  }
+  c.restore();
+}
+function drawModelStatic(canvasEl, topic){
+  const c = canvasEl.getContext("2d");
+  c.save(); c.globalCompositeOperation="source-over"; c.fillStyle="#fff"; c.fillRect(0,0,400,400); c.restore();
+  topic.model.forEach(group => group.forEach(pr => drawPrim(c, pr, 1)));
+}
+function drawStrokesStatic(canvasEl, strokes){
+  const c = canvasEl.getContext("2d");
+  c.save(); c.globalCompositeOperation="source-over"; c.fillStyle="#fff"; c.fillRect(0,0,400,400); c.restore();
+  (strokes||[]).forEach(st => drawStroke(c, st, 1));
+}
+
+/* ========= リプレイ ========= */
+let RP = null; // {raf, playing, offset, startWall, dur, strokes, topic, els, pid}
+function closeReplay(){
+  if(RP){ cancelAnimationFrame(RP.raf); if(RP.root && RP.root.parentNode) RP.root.parentNode.removeChild(RP.root); RP = null; }
+}
+function openReplay(pid, mount){
+  closeReplay();
+  const tpl = $("replayTpl").content.cloneNode(true);
+  mount.appendChild(tpl);
+  const root = mount.lastElementChild;
+  const topic = curTopic();
+  const strokes = (S.meta.mode === "B" || pid !== myId) ? drawingOf(pid) : (drawingOf(pid).length ? drawingOf(pid) : myStrokes);
+  const pl = (S.players||{})[pid];
+  root.querySelector(".rpName").textContent = pl ? pl.name : "";
+  let dur = TOTAL_MS;
+  strokes.forEach(st => { dur = Math.max(dur, (st.te||st.t||0) + 500); });
+  RP = { root, strokes, topic, dur, offset:0, startWall:0, playing:false,
+         pctx: root.querySelector(".rpPlayer").getContext("2d"),
+         mctx: root.querySelector(".rpModel").getContext("2d"),
+         lyricEl: root.querySelector(".rpLyric"), seekEl: root.querySelector(".rpSeek"),
+         playBtn: root.querySelector(".rpPlay") };
+  RP.playBtn.addEventListener("click", () => {
+    if(!RP) return;
+    if(RP.playing){ RP.offset = rpElapsed(); RP.playing = false; RP.playBtn.textContent = "▶ 再生"; }
+    else {
+      if(rpElapsed() >= RP.dur) RP.offset = 0;
+      RP.startWall = Date.now(); RP.playing = true; RP.playBtn.textContent = "⏸ 一時停止"; rpTick();
+    }
+  });
+  root.querySelector(".rpClose").addEventListener("click", closeReplay);
+  RP.seekEl.addEventListener("input", () => {
+    if(!RP) return;
+    RP.offset = RP.seekEl.value / 1000 * RP.dur;
+    RP.startWall = Date.now();
+    rpDraw(RP.offset);
+  });
+  rpDraw(0);
+}
+function rpElapsed(){
+  if(!RP) return 0;
+  return RP.playing ? Math.min(RP.dur, RP.offset + (Date.now() - RP.startWall)) : RP.offset;
+}
+function rpTick(){
+  if(!RP || !RP.playing) return;
+  const el = rpElapsed();
+  rpDraw(el);
+  if(el >= RP.dur){ RP.playing = false; RP.offset = RP.dur; RP.playBtn.textContent = "▶ 再生"; return; }
+  RP.raf = requestAnimationFrame(rpTick);
+}
+function rpDraw(el){
+  if(!RP) return;
+  const D = RP.dur;
+  // プレイヤー
+  const pc = RP.pctx;
+  pc.save(); pc.globalCompositeOperation="source-over"; pc.fillStyle="#fff"; pc.fillRect(0,0,400,400); pc.restore();
+  RP.strokes.forEach(st => {
+    const span = Math.max(60, (st.te||st.t||0) - (st.t||0));
+    const prog = (el - (st.t||0)) / span;
+    if(prog > 0) drawStroke(pc, st, Math.min(1, prog));
+  });
+  // お手本（フレーズ区間ごとに順に）
+  const mc = RP.mctx;
+  mc.save(); mc.globalCompositeOperation="source-over"; mc.fillStyle="#fff"; mc.fillRect(0,0,400,400); mc.restore();
+  const seg = D / 6;
+  RP.topic.model.forEach((group, i) => {
+    const sub = seg / Math.max(1, group.length);
+    group.forEach((pr, j) => {
+      const prog = (el - (i*seg + j*sub)) / sub;
+      if(prog > 0) drawPrim(mc, pr, Math.min(1, prog));
+    });
+  });
+  const ph = Math.min(5, Math.floor(el / seg));
+  RP.lyricEl.textContent = "♪ " + RP.topic.phrases[ph];
+  if(document.activeElement !== RP.seekEl) RP.seekEl.value = String(Math.round(el / D * 1000));
+}
+
+/* ========= 画面遷移ボタン ========= */
+$("btnReplay1").addEventListener("click", () => {
+  const pid = S.meta.mode === "B" ? drawerId() : myId;
+  openReplay(pid, $("replayMount1"));
+});
+$("btnToNext").addEventListener("click", () => {
+  if(!isHost()) return;
+  closeReplay();
+  if(S.meta.mode === "A"){ updPath("meta", { phase:"gallery" }); return; }
+  const order = S.meta.order || [];
+  if((S.meta.round||0) + 1 < order.length){
+    myStrokes = []; uploadedFor = "";
+    updPath("meta", { phase:"bdraw", round:(S.meta.round||0)+1, phraseIdx:0, phraseStart:Date.now(), playing:true, winnerGuessId:null, winnerName:"" });
+  } else {
+    updPath("meta", { phase:"bfinal", playing:false });
+  }
+});
+$("btnToVote").addEventListener("click", () => { if(isHost()){ closeReplay(); updPath("meta", { phase:"vote" }); } });
+$("btnVote").addEventListener("click", () => {
+  const sim = document.querySelector('input[name="voteSim"]:checked');
+  const fun = document.querySelector('input[name="voteFun"]:checked');
+  const players = playerList().filter(p => p.id !== myId);
+  if(players.length && (!sim || !fun)){ $("voteMsg").textContent = "両方えらんでね"; return; }
+  setPath("votes/" + myId, { sim: sim ? sim.value : "", fun: fun ? fun.value : "" });
+  $("voteMsg").textContent = "投票しました！";
+});
+$("btnToAward").addEventListener("click", () => { if(isHost()) updPath("meta", { phase:"award" }); });
+function backToLobby(){
+  closeReplay();
+  setPath("drawings", {}); setPath("votes", {}); setPath("guesses", {});
+  myStrokes = []; uploadedFor = ""; scoredRound = -1;
+  updPath("meta", { phase:"lobby", playing:false, round:0, winnerGuessId:null });
+}
+$("btnBackLobby1").addEventListener("click", () => { if(isHost()) backToLobby(); });
+$("btnBackLobby2").addEventListener("click", () => { if(isHost()) backToLobby(); });
+
+/* ========= 描画フェーズの動的表示 ========= */
+let lastDrawKey = "", lastDrawerJson = "";
+function paintGameDynamic(){
+  const m = S.meta;
+  if(m.phase !== "draw" && m.phase !== "bdraw") return;
+  const topic = curTopic();
+  const idx = m.phraseIdx || 0;
+  const within = m.playing ? Math.min(PHRASE_MS, Date.now() - (m.phraseStart||Date.now())) : (m.pausedElapsed||0);
+  $("gProgress").style.width = Math.min(100, (idx*PHRASE_MS + within) / TOTAL_MS * 100) + "%";
+  $("gPhraseBadge").textContent = "フレーズ " + (idx+1) + "/6";
+  const iAmDrawer = m.phase === "draw" || drawerId() === myId;
+  if(iAmDrawer) $("gLyric").textContent = "♪ " + topic.phrases[idx];
+  else $("gLyric").textContent = "🎨 " + (((S.players||{})[drawerId()]||{}).name || "描く人") + " が描いています…";
+  $("btnPause").textContent = m.playing ? "⏸ 一時停止" : "▶ 再開";
+  // 当てる側のライブキャンバス
+  if(m.phase === "bdraw" && drawerId() !== myId){
+    const j = JSON.stringify((S.drawings||{})[drawerId()] || {});
+    if(j !== lastDrawerJson){ lastDrawerJson = j; drawStrokesStatic(cv, drawingOf(drawerId())); }
+  }
+}
+setInterval(paintGameDynamic, 300);
+
+/* ========= メインレンダリング ========= */
+const PHASE_VIEW = { lobby:"viewLobby", draw:"viewGame", bdraw:"viewGame", reveal:"viewReveal", breveal:"viewReveal",
+                     gallery:"viewGallery", vote:"viewVote", award:"viewAward", bfinal:"viewFinal" };
+function showView(id){
+  ["viewHome","viewLobby","viewGame","viewReveal","viewGallery","viewVote","viewAward","viewFinal"]
+    .forEach(v => $(v).classList.toggle("hidden", v !== id));
+}
+function render(){
+  if(!roomCode){ showView("viewHome"); return; }
+  const m = S.meta || {};
+  const phase = m.phase || "lobby";
+  showView(PHASE_VIEW[phase] || "viewLobby");
+  const changed = phase !== lastPhase;
+
+  /* ロビー */
+  if(phase === "lobby"){
+    $("lobbyCode").textContent = roomCode;
+    const players = playerList();
+    $("pCount").textContent = players.length;
+    $("pList").innerHTML = players.map(p =>
+      "<li>" + esc(p.name) + (p.id === m.hostId ? ' <span class="badge">ホスト</span>' : "") + (p.id === myId ? ' <span class="badge blue">あなた</span>' : "") + "</li>").join("");
+    $("hostSettings").classList.toggle("hidden", !isHost());
+    $("waitHost").classList.toggle("hidden", isHost());
+  }
+
+  /* 描画 */
+  if(phase === "draw" || phase === "bdraw"){
+    const drawKey = phase + ":" + (m.round||0) + ":" + (m.topicSeed||0);
+    if(drawKey !== lastDrawKey){
+      lastDrawKey = drawKey;
+      myStrokes = []; lastDrawerJson = "";
+      redrawMine();
+      if(phase === "bdraw" && drawerId() === myId) uploadMyDrawing(true);
+    }
+    $("gModeBadge").textContent = m.mode === "B" ? "モードB：描く人＋当てる" : "モードA：みんなで同時描き";
+    const dId = drawerId();
+    $("gDrawerBadge").textContent = m.mode === "B" ? ("描く人：" + (((S.players||{})[dId]||{}).name || "")) : "";
+    $("gDrawerBadge").style.display = m.mode === "B" ? "" : "none";
+    $("hostCtrls").classList.toggle("hidden", !isHost());
+    const mine = canIDraw();
+    $("toolBox").style.display = mine ? "" : "none";
+    cv.style.pointerEvents = mine ? "" : "none";
+    const guessing = m.phase === "bdraw" && dId !== myId;
+    $("guessBox").classList.toggle("hidden", !guessing);
+    // 回答リスト
+    const gs = Object.keys(S.guesses||{}).map(k=>S.guesses[k]).filter(g => g.round === (m.round||0)).sort((a,b)=>(a.ts||0)-(b.ts||0));
+    const html = gs.map(g => "<li>" + esc(g.name||"") + "：「" + esc(g.text||"") + "」" + (g.correct ? ' <span class="ok">🎉 正解！</span>' : "") + "</li>").join("");
+    $("guessList").innerHTML = html;
+    $("guessListDrawer").innerHTML = guessing ? "" : html;
+    paintGameDynamic();
+  }
+
+  /* 答え合わせ */
+  if(phase === "reveal" || phase === "breveal"){
+    if(changed){ closeReplay(); uploadMyDrawing(); }
+    const topic = curTopic();
+    $("rEmoji").textContent = topic.emoji;
+    let ansText = "答えは「" + topic.answer + "」！";
+    if(phase === "breveal" && m.winnerName) ansText += "（" + m.winnerName + " さん正解🎉）";
+    if(phase === "breveal" && !m.winnerName) ansText += "（正解者はいませんでした）";
+    $("rAnswer").textContent = ansText;
+    drawModelStatic($("modelCanvas"), topic);
+    if(m.mode === "B"){
+      const dId = drawerId();
+      $("myCap").textContent = (((S.players||{})[dId]||{}).name || "描く人") + " の絵";
+      drawStrokesStatic($("myCanvas"), dId === myId && !drawingOf(dId).length ? myStrokes : drawingOf(dId));
+    } else {
+      $("myCap").textContent = "自分の絵";
+      drawStrokesStatic($("myCanvas"), drawingOf(myId).length ? drawingOf(myId) : myStrokes);
+    }
+    $("btnToNext").classList.toggle("hidden", !isHost());
+    $("btnToNext").textContent = m.mode === "A" ? "ギャラリーへ ▶" :
+      (((m.round||0) + 1 < (m.order||[]).length) ? "次の描く人へ ▶" : "最終順位へ ▶");
+    $("revealWait").style.display = isHost() ? "none" : "";
+  }
+
+  /* ギャラリー */
+  if(phase === "gallery"){
+    const topic = curTopic();
+    $("galEmoji").textContent = topic.emoji;
+    $("galAnswer").textContent = topic.answer;
+    if(changed){
+      closeReplay();
+      const grid = $("galGrid"); grid.innerHTML = "";
+      playerList().forEach(p => {
+        const div = document.createElement("div");
+        div.className = "gitem";
+        const c = document.createElement("canvas");
+        c.className = "cv thumb"; c.width = 400; c.height = 400;
+        div.appendChild(c);
+        const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = p.name;
+        div.appendChild(nm);
+        div.addEventListener("click", () => openReplay(p.id, $("replayMount2")));
+        grid.appendChild(div);
+        drawStrokesStatic(c, p.id === myId && !drawingOf(p.id).length ? myStrokes : drawingOf(p.id));
+      });
+    }
+    $("btnToVote").classList.toggle("hidden", !isHost());
+    $("galWait").style.display = isHost() ? "none" : "";
+  }
+
+  /* 投票 */
+  if(phase === "vote"){
+    if(changed){
+      const others = playerList().filter(p => p.id !== myId);
+      const build = (name) => others.length
+        ? others.map(p => '<label class="voteopt"><input type="radio" name="' + name + '" value="' + p.id + '">' + esc(p.name) + "</label>").join("")
+        : '<p class="small">投票できる相手がいません</p>';
+      $("voteSim").innerHTML = build("voteSim");
+      $("voteFun").innerHTML = build("voteFun");
+      $("voteMsg").textContent = "";
+    }
+    $("btnToAward").classList.toggle("hidden", !isHost());
+    $("voteWait").classList.toggle("hidden", isHost());
+  }
+
+  /* 表彰 */
+  if(phase === "award"){
+    const simC = {}, funC = {};
+    Object.keys(S.votes||{}).forEach(v => {
+      const vt = S.votes[v];
+      if(vt.sim) simC[vt.sim] = (simC[vt.sim]||0) + 1;
+      if(vt.fun) funC[vt.fun] = (funC[vt.fun]||0) + 1;
+    });
+    const topOf = c => { let best = -1, id = ""; Object.keys(c).forEach(k => { if(c[k] > best){ best = c[k]; id = k; } }); return id; };
+    const simTop = topOf(simC), funTop = topOf(funC);
+    const nm = id => (((S.players||{})[id]||{}).name || "？");
+    let h = "";
+    if(simTop) h += '<p class="center" style="font-size:19px"><span class="crown">👑</span> 最も似てる賞：<strong>' + esc(nm(simTop)) + "</strong>（" + simC[simTop] + "票）</p>";
+    if(funTop) h += '<p class="center" style="font-size:19px"><span class="crown">👑</span> 最も面白い賞：<strong>' + esc(nm(funTop)) + "</strong>（" + funC[funTop] + "票）</p>";
+    if(!simTop && !funTop) h += '<p class="center">投票がありませんでした。</p>';
+    h += "<h3>得票数</h3><ul class='plist'>" + playerList().map(p =>
+      "<li>" + esc(p.name) + "：似てる " + (simC[p.id]||0) + "票 ／ 面白い " + (funC[p.id]||0) + "票</li>").join("") + "</ul>";
+    $("awardBody").innerHTML = h;
+    $("btnBackLobby1").classList.toggle("hidden", !isHost());
+    $("awardWait").style.display = isHost() ? "none" : "";
+  }
+
+  /* 最終順位（B） */
+  if(phase === "bfinal"){
+    const players = playerList().slice().sort((a,b) => (b.score||0) - (a.score||0));
+    const medals = ["🥇","🥈","🥉"];
+    $("finalList").innerHTML = players.map((p,i) =>
+      "<li>" + (medals[i] || "") + " " + (i+1) + "位：" + esc(p.name) + "（" + (p.score||0) + "点）" + (p.id === myId ? ' <span class="badge blue">あなた</span>' : "") + "</li>").join("");
+    $("btnBackLobby2").classList.toggle("hidden", !isHost());
+    $("finalWait").style.display = isHost() ? "none" : "";
+  }
+
+  lastPhase = phase;
+}
+
+/* ========= 初期化 ========= */
+(function init(){
+  if(LOCAL) $("localNotice").classList.remove("hidden");
+  const q = new URLSearchParams(location.search).get("room");
+  if(q && /^\d{4}$/.test(q)) $("inRoom").value = q;
+  const saved = sessionStorage.getItem("ekaki_name");
+  if(saved) $("inName").value = saved;
+  $("inName").addEventListener("change", () => sessionStorage.setItem("ekaki_name", $("inName").value));
+  showView("viewHome");
+})();
+</script>
+</body>
+</html>
