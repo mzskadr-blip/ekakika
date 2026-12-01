@@ -512,11 +512,10 @@ $("btnJoin").addEventListener("click", () => {
   const code = ($("inRoom").value || "").trim();
   if(!/^\d{4}$/.test(code)){ alert("4桁の部屋コードを入れてね"); return; }
   if(LOCAL){ enterRoom(code, false); if(!S.meta.hostId){ S.meta = { hostId:myId, phase:"lobby", mode:"A", topicSeed:0 }; } render(); return; }
-  ref("meta").once("value").then(sn => {
+  db.ref("rooms/" + code + "/meta").once("value").then(sn => {
     if(!sn.exists()){ alert("その部屋が見つかりませんでした"); return; }
-    if(Object.keys(S.players||{}).length >= 8){}
     enterRoom(code, false);
-  });
+  }).catch(() => { alert("その部屋が見つかりませんでした"); });
 });
 function playerCountOnline(){ return Object.keys(S.players||{}).length; }
 $("btnCopy").addEventListener("click", () => {
