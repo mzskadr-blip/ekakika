@@ -534,7 +534,7 @@ function paintModeBtns(){
 }
 (function fillTopics(){
   const sel = $("selTopic");
-  sel.innerHTML = '<option value="-1">🎲 ランダム</option>' + TOPICS.map((t,i)=>'<option value="'+i+'">'+esc(t.emoji)+" "+esc(t.answer)+'</option>').join("");
+  sel.innerHTML = '<option value="-1">🎲 ランダム（お題はナイショ）</option>' + TOPICS.map((t,i)=>'<option value="'+i+'">お題 No.'+(i+1)+'</option>').join("");
 })();
 
 $("btnStart").addEventListener("click", () => {
