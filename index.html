@@ -201,6 +201,7 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
     <button id="btnToAward" class="sub hidden">結果発表へ</button>
     <p id="voteWait" class="small hidden">ホストの操作を待っています…</p>
   </div>
+  <div id="voteStatus" class="hidden" style="margin-top:12px;background:#fffafd;border:2px solid #f3c6dd;border-radius:12px;padding:10px"></div>
 </div>
 
 <!-- 表彰（モードA） -->
@@ -1233,6 +1234,15 @@ function render(){
     }
     $("btnToAward").classList.toggle("hidden", !isHost());
     $("voteWait").classList.toggle("hidden", isHost());
+    const vsEl = $("voteStatus");
+    if(isHost()){
+      const votes = S.votes || {};
+      const html = "<b>🗳 投票状況（ホストのみ）</b><br>" + playerList().map(p => esc(p.name) + "：" + (votes[p.id] ? "✅ 投票済み" : "⏳ まだ")).join("<br>");
+      if(vsEl.dataset.html !== html){ vsEl.dataset.html = html; vsEl.innerHTML = html; }
+      vsEl.classList.remove("hidden");
+    } else {
+      vsEl.classList.add("hidden");
+    }
   }
 
   /* 表彰 */
