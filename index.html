@@ -142,14 +142,37 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
     <button id="btnClear" class="ghost">全消去</button>
   </div>
   <div id="guessBox" class="hidden">
-    <p class="small">描く人の絵を見て、答えを当てよう！（ひらがな・カタカナどちらでもOK）</p>
+    <p class="small">描く人の絵と歌詞を見て、答えを当てよう！（ひらがな・カタカナどちらでもOK）<br>🚀 描いてる途中に当てると特大ボーナス！（途中回答は1回だけ・回答はみんなには内緒）</p>
     <div class="row">
       <input type="text" id="inGuess" maxlength="20" placeholder="答えを入力" style="flex:2">
       <button id="btnGuess" style="flex:1">回答する</button>
     </div>
+    <p id="guessMsg" class="small"></p>
     <ul class="plist guess" id="guessList"></ul>
   </div>
   <ul class="plist guess" id="guessListDrawer" style="margin-top:8px"></ul>
+</div>
+
+<!-- 回答タイム（モードB） -->
+<div id="viewAnswer" class="card hidden">
+  <h2>回答タイム</h2>
+  <p class="small"><span id="aDrawerName"></span> の描いた絵と歌詞を見て、答えを入力してね（1回だけ・回答はみんなには内緒）</p>
+  <div style="margin-top:8px">
+    <canvas id="answerCanvas" class="cv" width="400" height="400"></canvas>
+  </div>
+  <div class="lyric" id="answerLyric" style="font-size:15px;margin-top:8px"></div>
+  <p id="answerTimer" class="small" style="margin-top:8px"></p>
+  <div id="answerBox">
+    <div class="row">
+      <input type="text" id="inGuess2" maxlength="20" placeholder="答えを入力" style="flex:2">
+      <button id="btnGuess2" style="flex:1">回答する</button>
+    </div>
+    <p id="answerMsg" class="small"></p>
+  </div>
+  <ul class="plist guess" id="answerStatus" style="margin-top:8px"></ul>
+  <div class="center" style="margin-top:10px">
+    <button id="btnCloseAnswer" class="sub hidden">締め切る（ホスト）</button>
+  </div>
 </div>
 
 <!-- 答え合わせ（共通） -->
@@ -160,6 +183,8 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
     <figure><canvas id="modelCanvas" class="cv thumb" width="400" height="400"></canvas><figcaption>お手本</figcaption></figure>
     <figure><canvas id="myCanvas" class="cv thumb" width="400" height="400"></canvas><figcaption id="myCap">自分の絵</figcaption></figure>
   </div>
+  <div id="rResult" class="hidden" style="margin-top:10px;background:#fffafd;border:2px solid #f3c6dd;border-radius:12px;padding:10px"></div>
+  <ul class="plist guess" id="rGuesses" style="margin-top:8px"></ul>
   <div class="center" style="margin-top:10px">
     <button id="btnReplay1" class="sub">▶ 全員リプレイで見比べる</button>
   </div>
@@ -686,7 +711,7 @@ $("btnStart").addEventListener("click", () => {
   myStrokes = []; uploadedFor = ""; scoredRound = -1; guessRenderedRound = -2;
   updPath("meta", {
     mode: selMode, topicSeed: seed, usedSeeds: usedSeeds, phase: selMode === "A" ? "draw" : "bdraw",
-    phraseIdx: 0, phraseStart: Date.now(), playing: true, finishAt: null, replay: null,
+    phraseIdx: 0, phraseStart: Date.now(), playing: true, finishAt: null, replay: null, answerStart: null, roundResult: null,
     round: 0, order: players.map(p=>p.id), winnerGuessId: null
   });
   seenReplayId = 0;
@@ -716,7 +741,7 @@ function hostAdvance(){
 function endDrawPhase(){
   uploadMyDrawing();
   if(S.meta.mode === "A") updPath("meta", { phase:"reveal", playing:false, finishAt:null });
-  else updPath("meta", { phase:"breveal", playing:false, finishAt:null });
+  else updPath("meta", { phase:"banswer", playing:false, finishAt:null, answerStart: Date.now() });
 }
 
 /* ホストの自動進行＋Bモードのスコア処理（500ms間隔） */
@@ -727,25 +752,44 @@ setInterval(() => {
     if(Date.now() - (m.phraseStart||0) >= PHRASE_MS) hostAdvance();
   }
   if((m.phase === "draw" || m.phase === "bdraw") && m.finishAt && Date.now() - (m.finishAt||0) >= 5000) endDrawPhase();
-  if(m.phase === "bdraw") processCorrectGuess();
+  if(m.phase === "banswer"){
+    const round = m.round||0;
+    const gs = Object.values(S.guesses||{}).filter(g => g.round === round);
+    const midCorrectPids = new Set(gs.filter(g => g.stage !== "post" && g.correct).map(g => g.pid));
+    const eligible = playerList().filter(p => p.id !== drawerId());
+    const done = eligible.every(p => gs.some(g => g.pid === p.id && g.stage === "post"));
+    if(done || Date.now() - (m.answerStart||0) >= 30000) closeAnswerPhase();
+  }
 }, 500);
 
-function processCorrectGuess(){
+/* モードB：回答フェイズの締め切りとスコア計算（ホストのみ） */
+function closeAnswerPhase(){
   const m = S.meta;
+  if(!m || m.phase !== "banswer") return;
   if(scoredRound === (m.round||0)) return;
-  const gs = Object.keys(S.guesses||{}).map(k=>({key:k, ...S.guesses[k]}))
-    .filter(g => g.round === (m.round||0) && g.correct)
-    .sort((a,b)=>(a.ts||0)-(b.ts||0));
-  if(!gs.length) return;
-  const win = gs[0];
   scoredRound = m.round||0;
+  const round = m.round||0;
   const dId = drawerId();
-  const gp = (S.players||{})[win.pid]; const dp = (S.players||{})[dId];
-  if(gp) updPath("players/" + win.pid, { score: (gp.score||0) + 3 });
-  if(dp && dId !== win.pid) updPath("players/" + dId, { score: (dp.score||0) + 2 });
-  uploadMyDrawing();
-  updPath("meta", { phase:"breveal", playing:false, winnerGuessId: win.pid, winnerName: win.name || "" });
+  const players = S.players || {};
+  const addScore = (pid, pts) => { const p = players[pid]; if(p && pts) updPath("players/" + pid, { score: (p.score||0) + pts }); };
+  const gs = Object.values(S.guesses||{}).filter(g => g.round === round).sort((a,b)=>(a.ts||0)-(b.ts||0));
+  const midWin = gs.find(g => g.stage !== "post" && g.correct);
+  const midPids = new Set(gs.filter(g => g.stage !== "post" && g.correct).map(g => g.pid));
+  const postWins = gs.filter(g => g.stage === "post" && g.correct && !midPids.has(g.pid));
+  const nPlayers = (m.order||[]).length || playerList().length;
+  let drawerPts = 0;
+  if(midWin){ addScore(midWin.pid, 10); drawerPts += nPlayers * 2; }
+  if(postWins.length){ postWins.forEach(g => addScore(g.pid, 3)); drawerPts += 2; }
+  if(drawerPts) addScore(dId, drawerPts);
+  const result = {
+    midName: midWin ? (midWin.name || "") : "",
+    midDrawerPts: midWin ? nPlayers * 2 : 0,
+    postNames: postWins.map(g => g.name || ""),
+    postDrawerPts: postWins.length ? 2 : 0
+  };
+  updPath("meta", { phase:"breveal", playing:false, roundResult: result, winnerGuessId: midWin ? midWin.pid : null, winnerName: midWin ? (midWin.name || "") : "" });
 }
+$("btnCloseAnswer").addEventListener("click", () => { if(isHost()) closeAnswerPhase(); });
 
 /* ========= 描画キャンバス ========= */
 const cv = $("mainCanvas"), ctx = cv.getContext("2d");
@@ -835,12 +879,22 @@ function uploadMyDrawing(partial){
 /* ========= モードB：回答 ========= */
 $("btnGuess").addEventListener("click", submitGuess);
 $("inGuess").addEventListener("keydown", ev => { if(ev.key === "Enter") submitGuess(); });
+$("btnGuess2").addEventListener("click", submitGuess);
+$("inGuess2").addEventListener("keydown", ev => { if(ev.key === "Enter") submitGuess(); });
+function myGuess(stage){
+  return Object.values(S.guesses||{}).find(g => g.round === (S.meta.round||0) && g.pid === myId && (stage === "post" ? g.stage === "post" : g.stage !== "post"));
+}
 function submitGuess(){
-  const text = ($("inGuess").value || "").trim();
+  const stage = S.meta.phase === "banswer" ? "post" : "mid";
+  const inp = stage === "post" ? $("inGuess2") : $("inGuess");
+  const msg = stage === "post" ? $("answerMsg") : $("guessMsg");
+  const text = (inp.value || "").trim();
   if(!text) return;
-  $("inGuess").value = "";
+  if(myGuess(stage)){ msg.textContent = "このフェイズの回答はもう済んでいます"; return; }
+  inp.value = "";
   const topic = curTopic();
-  pushPath("guesses", { pid: myId, name: myName, text: text, correct: isCorrect(text, topic), round: S.meta.round||0, ts: Date.now() });
+  pushPath("guesses", { pid: myId, name: myName, text: text, correct: isCorrect(text, topic), round: S.meta.round||0, stage: stage, ts: Date.now() });
+  msg.textContent = "回答を受け付けました！（結果は答え合わせで）";
 }
 </script>
 <script>
@@ -1069,9 +1123,9 @@ $("btnToNext").addEventListener("click", () => {
   const order = S.meta.order || [];
   if((S.meta.round||0) + 1 < order.length){
     myStrokes = []; uploadedFor = "";
-    updPath("meta", { phase:"bdraw", round:(S.meta.round||0)+1, phraseIdx:0, phraseStart:Date.now(), playing:true, finishAt:null, replay:null, winnerGuessId:null, winnerName:"" });
+    updPath("meta", { phase:"bdraw", round:(S.meta.round||0)+1, phraseIdx:0, phraseStart:Date.now(), playing:true, finishAt:null, replay:null, answerStart:null, roundResult:null, winnerGuessId:null, winnerName:"" });
   } else {
-    updPath("meta", { phase:"bfinal", playing:false, replay:null });
+    updPath("meta", { phase:"bfinal", playing:false, replay:null, roundResult:null });
   }
 });
 $("btnToVote").addEventListener("click", () => { if(isHost()){ closeReplay(); updPath("meta", { phase:"vote", replay:null }); } });
@@ -1088,7 +1142,7 @@ function backToLobby(){
   closeReplay();
   setPath("drawings", {}); setPath("votes", {}); setPath("guesses", {});
   myStrokes = []; uploadedFor = ""; scoredRound = -1;
-  updPath("meta", { phase:"lobby", playing:false, round:0, winnerGuessId:null, finishAt:null, replay:null });
+  updPath("meta", { phase:"lobby", playing:false, round:0, winnerGuessId:null, finishAt:null, replay:null, answerStart:null, roundResult:null });
   seenReplayId = 0;
 }
 $("btnBackLobby1").addEventListener("click", () => { if(isHost()) backToLobby(); });
@@ -1104,10 +1158,8 @@ function paintGameDynamic(){
   const within = m.finishAt ? PHRASE_MS : (m.playing ? Math.min(PHRASE_MS, Date.now() - (m.phraseStart||Date.now())) : (m.pausedElapsed||0));
   $("gProgress").style.width = Math.min(100, (idx*PHRASE_MS + within) / TOTAL_MS * 100) + "%";
   $("gPhraseBadge").textContent = "フレーズ " + (idx+1) + "/6";
-  const iAmDrawer = m.phase === "draw" || drawerId() === myId;
   if(m.finishAt) $("gLyric").textContent = "🎉 完成！";
-  else if(iAmDrawer) $("gLyric").textContent = "♪ " + topic.phrases[idx];
-  else $("gLyric").textContent = "🎨 " + (((S.players||{})[drawerId()]||{}).name || "描く人") + " が描いています…";
+  else $("gLyric").textContent = "♪ " + topic.phrases[idx];
   $("btnPause").textContent = m.playing ? "⏸ 一時停止" : "▶ 再開";
   // 当てる側のライブキャンバス
   if(m.phase === "bdraw" && drawerId() !== myId){
@@ -1116,12 +1168,20 @@ function paintGameDynamic(){
   }
 }
 setInterval(paintGameDynamic, 300);
+let lastAnswerJson = "";
+function paintAnswerDynamic(){
+  const m = S.meta;
+  if(!m || m.phase !== "banswer") return;
+  const left = Math.max(0, 30 - Math.floor((Date.now() - (m.answerStart||Date.now())) / 1000));
+  $("answerTimer").textContent = "⏰ のこり " + left + " 秒（全員が回答したら自動で締め切ります）";
+}
+setInterval(paintAnswerDynamic, 300);
 
 /* ========= メインレンダリング ========= */
-const PHASE_VIEW = { lobby:"viewLobby", draw:"viewGame", bdraw:"viewGame", reveal:"viewReveal", breveal:"viewReveal",
+const PHASE_VIEW = { lobby:"viewLobby", draw:"viewGame", bdraw:"viewGame", banswer:"viewAnswer", reveal:"viewReveal", breveal:"viewReveal",
                      gallery:"viewGallery", vote:"viewVote", award:"viewAward", bfinal:"viewFinal" };
 function showView(id){
-  ["viewHome","viewLobby","viewGame","viewReveal","viewGallery","viewVote","viewAward","viewFinal"]
+  ["viewHome","viewLobby","viewGame","viewAnswer","viewReveal","viewGallery","viewVote","viewAward","viewFinal"]
     .forEach(v => $(v).classList.toggle("hidden", v !== id));
 }
 function render(){
@@ -1161,12 +1221,36 @@ function render(){
     cv.style.pointerEvents = mine ? "" : "none";
     const guessing = m.phase === "bdraw" && dId !== myId;
     $("guessBox").classList.toggle("hidden", !guessing);
-    // 回答リスト
-    const gs = Object.keys(S.guesses||{}).map(k=>S.guesses[k]).filter(g => g.round === (m.round||0)).sort((a,b)=>(a.ts||0)-(b.ts||0));
-    const html = gs.map(g => "<li>" + esc(g.name||"") + "：「" + esc(g.text||"") + "」" + (g.correct ? ' <span class="ok">🎉 正解！</span>' : "") + "</li>").join("");
-    $("guessList").innerHTML = html;
+    if(guessing && myGuess("mid")){ $("inGuess").disabled = true; $("btnGuess").disabled = true; $("guessMsg").textContent = "途中回答は済んでいます（結果は答え合わせで）"; }
+    else if(guessing){ $("inGuess").disabled = false; $("btnGuess").disabled = false; }
+    // 回答リスト（ネタバレ防止：他人の回答内容は見せない）
+    const gs = Object.keys(S.guesses||{}).map(k=>S.guesses[k]).filter(g => g.round === (m.round||0) && g.stage !== "post").sort((a,b)=>(a.ts||0)-(b.ts||0));
+    const html = gs.map(g => g.pid === myId
+      ? "<li>あなた：「" + esc(g.text||"") + "」（結果は答え合わせで）</li>"
+      : "<li>" + esc(g.name||"") + " さんが回答しました</li>").join("");
+    $("guessList").innerHTML = guessing ? html : "";
     $("guessListDrawer").innerHTML = guessing ? "" : html;
     paintGameDynamic();
+  }
+
+  /* 回答タイム（モードB） */
+  if(phase === "banswer"){
+    const topic = curTopic();
+    const dId = drawerId();
+    $("aDrawerName").textContent = (((S.players||{})[dId]||{}).name || "描く人");
+    $("answerLyric").innerHTML = topic.phrases.map(p => "♪ " + esc(p)).join("<br>");
+    const j = JSON.stringify((S.drawings||{})[dId] || {});
+    if(j !== lastAnswerJson){ lastAnswerJson = j; drawStrokesStatic($("answerCanvas"), dId === myId && !drawingOf(dId).length ? myStrokes : drawingOf(dId)); }
+    const iAmDrawerB = dId === myId;
+    const submitted = !!myGuess("post");
+    $("answerBox").style.display = iAmDrawerB ? "none" : "";
+    $("inGuess2").disabled = submitted; $("btnGuess2").disabled = submitted;
+    if(submitted) $("answerMsg").textContent = "回答を受け付けました！（結果は答え合わせで）";
+    const gsA = Object.values(S.guesses||{}).filter(g => g.round === (m.round||0));
+    $("answerStatus").innerHTML = playerList().filter(p => p.id !== dId).map(p =>
+      "<li>" + esc(p.name) + "：" + (gsA.some(g => g.pid === p.id && g.stage === "post") ? "✅ 回答済み" : "⏳ 回答中…") + "</li>").join("");
+    $("btnCloseAnswer").classList.toggle("hidden", !isHost());
+    paintAnswerDynamic();
   }
 
   /* 答え合わせ */
@@ -1175,9 +1259,21 @@ function render(){
     const topic = curTopic();
     $("rEmoji").textContent = topic.emoji;
     let ansText = "答えは「" + topic.answer + "」！";
-    if(phase === "breveal" && m.winnerName) ansText += "（" + m.winnerName + " さん正解🎉）";
-    if(phase === "breveal" && !m.winnerName) ansText += "（正解者はいませんでした）";
     $("rAnswer").textContent = ansText;
+    if(phase === "breveal"){
+      const rr = m.roundResult || {};
+      const lines = [];
+      if(rr.midName) lines.push("🚀 途中正解！ " + esc(rr.midName) + " さん +10点／描く人 +" + (rr.midDrawerPts||0) + "点");
+      if(rr.postNames && rr.postNames.length) lines.push("🎉 正解 " + rr.postNames.map(esc).join(" さん・") + " さん +3点" + (rr.postDrawerPts ? "／描く人 +" + rr.postDrawerPts + "点" : ""));
+      if(!lines.length) lines.push("正解者はいませんでした");
+      $("rResult").innerHTML = lines.join("<br>");
+      $("rResult").classList.remove("hidden");
+      const gsR = Object.values(S.guesses||{}).filter(g => g.round === (m.round||0)).sort((a,b)=>(a.ts||0)-(b.ts||0));
+      $("rGuesses").innerHTML = gsR.map(g => "<li>" + esc(g.name||"") + "（" + (g.stage === "post" ? "完成後" : "途中") + "）：「" + esc(g.text||"") + "」" + (g.correct ? ' <span class="ok">🎉 正解！</span>' : "") + "</li>").join("");
+    } else {
+      $("rResult").classList.add("hidden");
+      $("rGuesses").innerHTML = "";
+    }
     drawModelStatic($("modelCanvas"), topic);
     if(m.mode === "B"){
       const dId = drawerId();
