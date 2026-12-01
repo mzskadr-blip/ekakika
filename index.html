@@ -672,13 +672,19 @@ $("btnStart").addEventListener("click", () => {
   if(!LOCAL && players.length < 2){ alert("2人以上そろってからスタートしてね"); return; }
   if(players.length > 8){ alert("参加者は8人までです"); return; }
   let seed = parseInt($("selTopic").value, 10);
-  if(seed < 0 || isNaN(seed)) seed = Math.floor(Math.random()*TOPICS.length);
+  let usedSeeds = (S.meta && Array.isArray(S.meta.usedSeeds)) ? S.meta.usedSeeds.slice() : [];
+  if(seed < 0 || isNaN(seed)){
+    let avail = TOPICS.map((_,i)=>i).filter(i => usedSeeds.indexOf(i) < 0);
+    if(!avail.length){ usedSeeds = []; avail = TOPICS.map((_,i)=>i); }
+    seed = avail[Math.floor(Math.random()*avail.length)];
+  }
+  if(usedSeeds.indexOf(seed) < 0) usedSeeds.push(seed);
   // スコア初期化
   players.forEach(p => updPath("players/" + p.id, {score:0}));
   setPath("drawings", {}); setPath("votes", {}); setPath("guesses", {});
   myStrokes = []; uploadedFor = ""; scoredRound = -1; guessRenderedRound = -2;
   updPath("meta", {
-    mode: selMode, topicSeed: seed, phase: selMode === "A" ? "draw" : "bdraw",
+    mode: selMode, topicSeed: seed, usedSeeds: usedSeeds, phase: selMode === "A" ? "draw" : "bdraw",
     phraseIdx: 0, phraseStart: Date.now(), playing: true,
     round: 0, order: players.map(p=>p.id), winnerGuessId: null
   });
