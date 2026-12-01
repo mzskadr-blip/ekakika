@@ -543,11 +543,17 @@ let guessRenderedRound = -2;
 
 function isHost(){ return S.meta && S.meta.hostId === myId; }
 function playerList(){ return Object.keys(S.players||{}).map(id=>({id, ...S.players[id]})).sort((a,b)=>(a.joinedAt||0)-(b.joinedAt||0)); }
+function shuffledOrder(){
+  const a = TOPICS.map((_,i)=>i);
+  for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
 function curTopic(){
   const m = S.meta||{};
   let idx = (typeof m.topicSeed === "number") ? m.topicSeed : 0;
   if(m.mode === "B") idx = (idx + (m.round||0)) % TOPICS.length;
-  return TOPICS[idx % TOPICS.length];
+  const order = (m.topicOrder && m.topicOrder.length === TOPICS.length) ? m.topicOrder : TOPICS.map((_,i)=>i);
+  return TOPICS[order[idx % TOPICS.length] % TOPICS.length];
 }
 function drawerId(){
   const m = S.meta||{}; const order = m.order||[];
@@ -614,7 +620,7 @@ function enterRoom(code, asHost){
   attachListeners();
   if(LOCAL){
     S = { meta:{}, players:{}, drawings:{}, votes:{}, guesses:{} };
-    if(asHost) S.meta = { hostId:myId, phase:"lobby", mode:"A", topicSeed:0 };
+    if(asHost) S.meta = { hostId:myId, phase:"lobby", mode:"A", topicSeed:0, topicOrder: shuffledOrder() };
     S.players[myId] = { name:myName, joinedAt:Date.now(), score:0 };
     render();
     return;
@@ -623,7 +629,7 @@ function enterRoom(code, asHost){
   pRef.set({ name:myName, joinedAt: firebase.database.ServerValue.TIMESTAMP, score:0 });
   pRef.onDisconnect().remove();
   if(asHost){
-    ref("meta").set({ hostId:myId, phase:"lobby", mode:"A", topicSeed:0 });
+    ref("meta").set({ hostId:myId, phase:"lobby", mode:"A", topicSeed:0, topicOrder: shuffledOrder() });
   }
   render();
 }
@@ -634,7 +640,7 @@ $("btnCreate").addEventListener("click", () => {
 $("btnJoin").addEventListener("click", () => {
   const code = ($("inRoom").value || "").trim();
   if(!/^\d{4}$/.test(code)){ alert("4桁の部屋コードを入れてね"); return; }
-  if(LOCAL){ enterRoom(code, false); if(!S.meta.hostId){ S.meta = { hostId:myId, phase:"lobby", mode:"A", topicSeed:0 }; } render(); return; }
+  if(LOCAL){ enterRoom(code, false); if(!S.meta.hostId){ S.meta = { hostId:myId, phase:"lobby", mode:"A", topicSeed:0, topicOrder: shuffledOrder() }; } render(); return; }
   db.ref("rooms/" + code + "/meta").once("value").then(sn => {
     if(!sn.exists()){ alert("その部屋が見つかりませんでした"); return; }
     enterRoom(code, false);
