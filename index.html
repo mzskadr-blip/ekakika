@@ -33,7 +33,8 @@ button:disabled{opacity:.45;cursor:default}
 .plist li:last-child{border-bottom:none}
 canvas.cv{background:#fff;border:3px solid #f3c6dd;border-radius:14px;width:100%;max-width:440px;display:block;margin:0 auto;touch-action:none}
 canvas.thumb{max-width:100%;border-width:2px}
-.lyric{font-size:clamp(19px,5.4vw,27px);font-weight:bold;text-align:center;background:#fffafd;border:2px solid #f3c6dd;border-radius:14px;padding:14px 8px;min-height:64px;display:flex;align-items:center;justify-content:center}
+.lyric{font-size:clamp(19px,5.4vw,27px);font-weight:bold;text-align:center;background:#fffafd;border:2px solid #f3c6dd;border-radius:14px;padding:14px 8px;line-height:1.3;min-height:calc(1.3em * 2 + 28px);display:flex;align-items:center;justify-content:center}
+#cdOverlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:84px;font-weight:bold;color:#e75480;text-shadow:0 3px 0 #fff,0 0 18px #fff;background:rgba(255,250,253,.35);border-radius:18px;z-index:6}
 .pbar{height:14px;background:#eee3f2;border-radius:999px;overflow:hidden;margin:8px 0}
 .pbar>div{height:100%;background:linear-gradient(90deg,#f78fb8,#a8c8ec);width:0%;transition:width .3s}
 .tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0}
@@ -130,8 +131,9 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
     <button id="btnPrev" class="ghost">◀ もどる</button>
     <button id="btnNext" class="ghost">つぎへ ▶</button>
   </div>
-  <div style="margin-top:10px">
+  <div style="margin-top:10px;position:relative">
     <canvas id="mainCanvas" class="cv" width="400" height="400"></canvas>
+    <div id="cdOverlay"></div>
   </div>
   <div id="toolBox" class="tools">
     <button data-w="2">細い</button>
@@ -255,8 +257,8 @@ footer{text-align:center;font-size:12px;color:#b3a6ba;padding:10px}
 <template id="replayTpl">
   <div class="card" style="background:#fffafd;margin-top:12px">
     <h3 style="margin-top:0">🎬 全員リプレイ</h3>
+    <div class="lyric rpLyric" style="font-size:18px;margin-bottom:8px"></div>
     <div class="grid rpGrid"></div>
-    <div class="lyric rpLyric" style="min-height:52px;font-size:18px;margin-top:8px"></div>
     <input type="range" class="rpSeek" min="0" max="1000" value="0" style="margin-top:8px">
     <div class="center">
       <button class="sub rpPlay">▶ 再生</button>
@@ -1026,7 +1028,7 @@ $("btnStart").addEventListener("click", () => {
   myStrokes = []; uploadedFor = ""; scoredRound = -1; guessRenderedRound = -2;
   updPath("meta", {
     mode: selMode, topicSeed: seed, usedSeeds: usedSeeds, pool: pool, gameId: Date.now(), phase: selMode === "A" ? "draw" : "bdraw",
-    phraseIdx: 0, phraseStart: Date.now(), playing: true, finishAt: null, replay: null, answerStart: null, roundResult: null,
+    phraseIdx: 0, phraseStart: Date.now() + 3200, playing: true, finishAt: null, replay: null, answerStart: null, roundResult: null,
     round: 0, order: players.map(p=>p.id), winnerGuessId: null
   });
   seenReplayId = 0;
@@ -1438,7 +1440,7 @@ $("btnToNext").addEventListener("click", () => {
   const order = S.meta.order || [];
   if((S.meta.round||0) + 1 < order.length){
     myStrokes = []; uploadedFor = "";
-    updPath("meta", { phase:"bdraw", round:(S.meta.round||0)+1, phraseIdx:0, phraseStart:Date.now(), playing:true, finishAt:null, replay:null, answerStart:null, roundResult:null, winnerGuessId:null, winnerName:"" });
+    updPath("meta", { phase:"bdraw", round:(S.meta.round||0)+1, phraseIdx:0, phraseStart:Date.now() + 3200, playing:true, finishAt:null, replay:null, answerStart:null, roundResult:null, winnerGuessId:null, winnerName:"" });
   } else {
     updPath("meta", { phase:"bfinal", playing:false, replay:null, roundResult:null });
   }
@@ -1471,9 +1473,15 @@ function paintGameDynamic(){
   const topic = curTopic();
   const idx = m.phraseIdx || 0;
   const within = m.finishAt ? PHRASE_MS : (m.playing ? Math.min(PHRASE_MS, Date.now() - (m.phraseStart||Date.now())) : (m.pausedElapsed||0));
-  $("gProgress").style.width = Math.min(100, (idx*PHRASE_MS + within) / TOTAL_MS * 100) + "%";
+  $("gProgress").style.width = Math.max(0, Math.min(100, (idx*PHRASE_MS + within) / TOTAL_MS * 100)) + "%";
   $("gPhraseBadge").textContent = "フレーズ " + (idx+1) + "/6";
+  const cdRem = (m.playing && !m.finishAt && m.phraseStart) ? m.phraseStart - Date.now() : -1;
+  const cdEl = $("cdOverlay");
+  if(cdRem > 0){ cdEl.style.display = "flex"; cdEl.textContent = Math.ceil(cdRem / 1000); }
+  else if(m.playing && !m.finishAt && m.phraseStart && Date.now() - m.phraseStart < 700){ cdEl.style.display = "flex"; cdEl.textContent = "Start!"; }
+  else cdEl.style.display = "none";
   if(m.finishAt) $("gLyric").textContent = "🎉 あっという間に、完成！";
+  else if(cdRem > 0) $("gLyric").textContent = "じゅんび…";
   else $("gLyric").textContent = "♪ " + topic.phrases[idx];
   $("btnPause").textContent = m.playing ? "⏸ 一時停止" : "▶ 再開";
   // 当てる側のライブキャンバス
