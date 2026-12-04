@@ -1473,7 +1473,7 @@ function paintGameDynamic(){
   const within = m.finishAt ? PHRASE_MS : (m.playing ? Math.min(PHRASE_MS, Date.now() - (m.phraseStart||Date.now())) : (m.pausedElapsed||0));
   $("gProgress").style.width = Math.min(100, (idx*PHRASE_MS + within) / TOTAL_MS * 100) + "%";
   $("gPhraseBadge").textContent = "フレーズ " + (idx+1) + "/6";
-  if(m.finishAt) $("gLyric").textContent = "🎉 完成！";
+  if(m.finishAt) $("gLyric").textContent = "🎉 あっという間に、完成！";
   else $("gLyric").textContent = "♪ " + topic.phrases[idx];
   $("btnPause").textContent = m.playing ? "⏸ 一時停止" : "▶ 再開";
   // 当てる側のライブキャンバス
