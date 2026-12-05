@@ -1478,7 +1478,7 @@ function paintGameDynamic(){
   const cdRem = (m.playing && !m.finishAt && m.phraseStart) ? m.phraseStart - Date.now() : -1;
   const cdEl = $("cdOverlay");
   if(cdRem > 0){ cdEl.style.display = "flex"; cdEl.textContent = Math.ceil(cdRem / 1000); }
-  else if(m.playing && !m.finishAt && m.phraseStart && Date.now() - m.phraseStart < 700){ cdEl.style.display = "flex"; cdEl.textContent = "Start!"; }
+  else if(idx === 0 && m.playing && !m.finishAt && m.phraseStart && Date.now() - m.phraseStart < 700){ cdEl.style.display = "flex"; cdEl.textContent = "Start!"; }
   else cdEl.style.display = "none";
   if(m.finishAt) $("gLyric").textContent = "🎉 あっという間に、完成！";
   else if(cdRem > 0) $("gLyric").textContent = "じゅんび…";
